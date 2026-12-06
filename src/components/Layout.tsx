@@ -8,7 +8,7 @@
 // dort auch nur diese.
 
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Plus, Search, Sparkles, LayoutGrid } from 'lucide-react'
 import { useIdentity } from '../context/IdentityContext'
 import { useTeam } from '../context/TeamContext'
@@ -93,7 +93,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <div className={`n-schale ${kopfWeg ? 'kopf-weg' : ''} ${kopfWeg && kopfOffen ? 'kopf-da' : ''}`}>
       {/* Desktop: Seitenleiste */}
       <aside className="n-seite" aria-label="Navigation">
-        <Link to="/" className="n-marke"><i>S&amp;L</i>Sow &amp; Loynab</Link>
+        <button type="button" className="n-marke n-marke-knopf" onClick={(e) => { e.currentTarget.classList.add('laedt'); window.location.reload() }} aria-label="Seite aktualisieren" title="Aktualisieren"><i>S&amp;L</i>Sow &amp; Loynab</button>
         <button className="n-seite-neu" onClick={neu}><Plus size={17} strokeWidth={2.4} />Neu</button>
         {RAEUME.map((r) => (
           <div key={r.key} className={`n-seite-raum ${raumSeite?.key === r.key ? 'on' : ''}`}>
@@ -125,7 +125,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Kopf: Marke links (Handy), rechts die wenigen Werkzeuge */}
       <header className={`n-kopf ${kopfWeg ? 'versteckt' : ''} ${kopfWeg && kopfOffen ? 'offen' : ''}`}>
-        <Link to="/" className="n-marke"><i>S&amp;L</i>Sow &amp; Loynab</Link>
+        <button type="button" className="n-marke n-marke-knopf" onClick={(e) => { e.currentTarget.classList.add('laedt'); window.location.reload() }} aria-label="Seite aktualisieren" title="Aktualisieren"><i>S&amp;L</i>Sow &amp; Loynab</button>
         <span className="n-spacer" />
         <button className="n-kopf-knopf n-kopf-neu" onClick={neu} aria-label="Neu anlegen" title="Neu">
           <Plus size={22} strokeWidth={2.4} />

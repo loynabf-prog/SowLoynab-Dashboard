@@ -64,6 +64,14 @@ export default function Calendar() {
   }, [rasterStart, bisTag])
 
   useEffect(() => { laden() }, [laden])
+  // Handy: kommt die App aus dem Hintergrund zurück, ist die Live-Verbindung oft weg – dann frisch laden
+  useEffect(() => {
+    const frisch = () => { if (document.visibilityState === 'visible') laden() }
+    document.addEventListener('visibilitychange', frisch)
+    window.addEventListener('focus', frisch)
+    window.addEventListener('online', frisch)
+    return () => { document.removeEventListener('visibilitychange', frisch); window.removeEventListener('focus', frisch); window.removeEventListener('online', frisch) }
+  }, [laden])
   useEffect(() => {
     const ch = supabase.channel('kalender-events')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => laden())

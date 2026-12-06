@@ -530,3 +530,9 @@ label {
 .tm-erkannt em { font-style: normal; color: var(--text-dim); }
 .tm-doppelt { display: flex; flex-direction: column; gap: 2px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--rot, #ff3b30) 9%, #fff); color: var(--rot, #ff3b30); font-size: 14px; font-weight: 600; }
 .tm-doppelt small { font-weight: 500; color: var(--text-muted); margin-top: 3px; }
+
+/* Logo oben links = Seite aktualisieren */
+.n-marke-knopf { background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.n-marke-knopf:active { opacity: .6; }
+.n-marke-knopf.laedt i { animation: n-marke-dreh .7s linear infinite; }
+@keyframes n-marke-dreh { to { transform: rotate(360deg); } }
