@@ -13,7 +13,8 @@ describe('euro', () => {
 })
 
 describe('dateRelative', () => {
-  const iso = (d: Date) => d.toISOString().slice(0, 10)
+  // Ortszeit, nicht UTC – sonst ist der Test zwischen 0 und 1 Uhr (Sommer: 2 Uhr) rot
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   it('erkennt Heute', () => {
     expect(dateRelative(iso(new Date())).text).toBe('Heute')
   })
