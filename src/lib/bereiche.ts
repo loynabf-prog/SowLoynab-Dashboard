@@ -40,7 +40,7 @@ export interface Bereich {
 }
 
 /** Was in den vier Raeumen (lib/raeume.ts) als Reiter steht -- "Mehr" zeigt es nicht nochmal. */
-export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/schnitt', '/ofen', '/werkstatt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
+export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/produktion', '/upload', '/schnitt', '/ofen', '/werkstatt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
 
 export const BEREICHE: Bereich[] = [
   { key: 'alltag', label: 'Alltag', zweck: 'Was heute und diese Woche dran ist',
@@ -51,14 +51,17 @@ export const BEREICHE: Bereich[] = [
       { to: '/upload', label: 'Upload-Kalender', was: 'Monat auf einen Blick: grün = alles gepostet oder bei Metricool eingeplant, rot = da fehlt noch was', suche: ['upload', 'metricool', 'eingeplant', 'grün', 'rot', 'monat'] },
       { to: '/kalender', label: 'Kalender', was: 'Gemeinsamer Kalender: Fassie, Lion, Agentur — wer wann frei ist', suche: ['termine', 'woche', 'drehtag'] },
       { to: '/aufgaben', label: 'Aufgaben', was: 'Offene To-dos, Erinnerungen und wer was macht', suche: ['todo', 'erinnerung', 'tasks'] },
+      { to: '/tv', label: 'Fernseher', was: 'Die Wand-Ansicht: Heute, Produktion, Woche und Zahlen im Wechsel – ohne Menü', suche: ['tv', 'fernseher', 'wand', 'leitstand', 'monitor'] },
       { to: '/chat', label: 'Chat', was: 'Team-Chat mit Lion und Claude, Aufgaben direkt zuweisen', suche: ['nachrichten', 'anstupsen', 'claude'], archiv: true },
     ] },
   { key: 'produktion', label: 'Produktion', zweck: 'Backstube, Videoideen und Formate',
     seiten: [
+      { to: '/produktion', label: 'Produktion', was: 'Drehtage, Skripte und jedes Video in seiner Stufe – von der Idee bis gepostet', suche: ['produktion', 'pipeline', 'drehtag', 'dreh', 'skript', 'stufe', 'board', 'engpass'] },
       { to: '/schnitt', label: 'Schnitt', was: 'Alle offenen Videos nach Kunde und Deadline – Vorschau ansehen, sekundengenau korrigieren, freigeben', suche: ['schnitt', 'korrektur', 'vorschau', 'freigabe', 'player', 'anmerkung', 'deadline'] },
       { to: '/werkstatt', label: 'Werkstatt', was: 'Videos aussuchen und im Chat mit Claude schneiden', suche: ['schneiden', 'schnitt', 'werkstatt', 'chat', 'produktion'] },
       { to: '/ofen', label: 'Videos', was: 'Fertige Videos übernehmen, bearbeiten, bereit zum Posten, gepostet', suche: ['ofen', 'schnittofen', 'pizza', 'warteschlange', 'schnitt', 'produktion', 'vorschau', 'freigabe', 'medien'] },
       { to: '/lexikon', label: 'Lexikon', was: 'Formate und Videoideen je Branche — für jeden Kunden etwas aussuchen', suche: ['lexikon', 'formate', 'ideen', 'branche', 'fahrschule'] },
+      { to: '/medien', label: 'Medien', was: 'Rohmaterial und Exporte aus der Dropbox durchsehen', suche: ['dropbox', 'dateien', 'rohmaterial', 'clips'], archiv: true },
       { to: '/inspirationen', label: 'Inspirationen', was: 'Gespeicherte Videos anderer als Vorlage für eigene Ideen', suche: ['ideen', 'referenz', 'vorlage'], archiv: true },
     ] },
   { key: 'kunden', label: 'Kunden & Vertrieb', zweck: 'Kundenakten, Verträge, neue Kunden gewinnen',
@@ -66,6 +69,7 @@ export const BEREICHE: Bereich[] = [
       { to: '/kunden', label: 'Kunden', was: 'Alle Kundenakten: Verträge, Ideen, Termine, Zahlen je Kunde', reiter: 'kunden', suche: ['akte', 'vertrag', 'briefing'] },
       { to: '/brand', label: 'Personal Brand', was: 'Unsere eigenen Accounts: Posts, Analyse, Leads je Account', reiter: 'kunden', suche: ['eigen', 'agentur-account', 'sowloynab', 'personal brand', 'ads'] },
       { to: '/leads', label: 'Leads', was: 'Interessenten von der ersten Nachricht bis zum Vertrag', reiter: 'kunden', suche: ['akquise', 'pipeline', 'google maps', 'vertrieb'] },
+      { to: '/termine', label: 'Termine', was: 'Zeiten für Erstgespräche freigeben – die Website zeigt sie zum Buchen', suche: ['termin', 'erstgespräch', 'calendly', 'buchung', 'buchen', 'freigeben'] },
     ] },
   { key: 'geld', label: 'Geld & Verwaltung', zweck: 'Monate, Rechnungen, Konto, Firmendaten, Dokumente',
     seiten: [

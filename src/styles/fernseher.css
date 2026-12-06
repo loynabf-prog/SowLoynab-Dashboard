@@ -12,8 +12,8 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-karte h2 svg { width: 1em; height: 1em; }
 .tv-plan { display: flex; flex-direction: column; }
 .tv-plan .st-woche, .tv-plan .wl { display: none; }
-.tv-zahl { margin-left: auto; background: #ff7a1a; color: #fff; border-radius: 999px; padding: .1em .65em; font-size: .85em; }
-.tv-zahl.gruen { background: #30a46c; }
+.tv-zahl { margin-left: auto; background: var(--akzent, #ff6a1f); color: #fff; border-radius: 999px; padding: .1em .65em; font-size: .85em; }
+.tv-zahl.gruen { background: var(--gruen, #34c759); }
 .tv-zeile { display: flex; align-items: center; gap: .8vw; padding: .9vh 0; border-top: 1px solid #f0f0f2; font-size: 2vh; }
 .tv-zeile:first-of-type { border-top: 0; }
 .tv-zeile span { display: flex; flex-direction: column; min-width: 0; }
@@ -22,7 +22,170 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-zeile .st-logo { width: 4vh; height: 4vh; flex: none; }
 .tv-zeile .rot { color: #e5484d; }
 .tv-zeile.fertig strong { color: #6e6e73; text-decoration: line-through; text-decoration-color: #30a46c; }
-.tv-leer { display: flex; align-items: center; gap: .4em; color: #30a46c; font-size: 2vh; margin: 0; }
+.tv-leer { display: flex; align-items: center; gap: .4em; color: var(--gruen, #34c759); font-size: 2vh; margin: 0; }
 .tv-leer svg { width: 1em; height: 1em; }
 .tv-erledigt .tv-leer { color: #6e6e73; }
 .tv-fuss { font-size: 1.5vh; color: #6e6e73; }
+
+/* ---- Leitstand (06.12.2026): Szenen im Wechsel. Groessen in vh/vw, Farben aus den Tokens. ---- */
+.tv { will-change: transform; transition: transform 2s ease; }
+.tv-kopf { gap: 2vw; }
+.tv-szenen { display: flex; gap: .5vw; margin: 0 auto; align-self: center; }
+.tv-szenen button { border: none; background: none; font-family: inherit; cursor: pointer;  font-size: 1.9vh; font-weight: 600; color: var(--text-dim, #86868b); padding: .7vh 1.1vw; border-radius: 999px; transition: background .5s, color .5s; }
+.tv-szenen button.an { background: var(--text, #1d1d1f); color: #fff; }
+.tv-szene { flex: 1; min-height: 0; animation: tv-rein .7s ease both; }
+.tv-raster { animation: tv-rein .7s ease both; }
+@keyframes tv-rein { from { opacity: 0; transform: translateY(1.2vh); } to { opacity: 1; transform: none; } }
+.tv-warte { flex: 1; display: grid; place-items: center; font-size: 3vh; color: var(--text-dim, #86868b); }
+.tv-fuss { display: flex; align-items: center; gap: 1.6vw; position: relative; padding-bottom: 1vh; }
+.tv-fuss > span { white-space: nowrap; }
+.tv-offline { display: inline-flex; align-items: center; gap: .4em; color: var(--rot, #ff3b30); font-weight: 600; }
+.tv-offline svg { width: 1em; height: 1em; }
+.tv-lauf { position: absolute; left: 0; right: 0; bottom: 0; height: .45vh; border-radius: 999px; background: rgba(0,0,0,.07); overflow: hidden; }
+.tv-lauf i { display: block; height: 100%; width: 100%; background: var(--akzent, #ff6a1f); transform-origin: left; animation: tv-lauf linear both; }
+@keyframes tv-lauf { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tv-leer.grau { color: var(--text-dim, #86868b); }
+.tv-zahl { background: var(--akzent, #ff6a1f); }
+.tv-zahl.gruen { background: var(--gruen, #34c759); }
+
+/* Produktion */
+.tv-prod { display: grid; grid-template-rows: 1.15fr 1fr; gap: 1.6vh; }
+.tv-stufen { display: flex; flex-direction: column; }
+.tv-rail { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, 1fr); gap: 1vw; }
+.tv-stufe { display: flex; flex-direction: column; align-items: flex-start; min-height: 0; padding: 1.4vh 1vw; border-radius: 18px; background: color-mix(in srgb, var(--f) 8%, #fff); }
+.tv-stufe.stau { background: color-mix(in srgb, var(--f) 20%, #fff); box-shadow: inset 0 0 0 .3vh var(--f); }
+.tv-saeule { flex: 1; min-height: 3vh; width: 100%; display: flex; align-items: flex-end; margin-bottom: 1vh; }
+.tv-saeule i { display: block; width: 100%; border-radius: 10px; background: var(--f); transition: height .8s; }
+.tv-stufe b { font-size: 6.2vh; font-weight: 750; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.tv-stufe strong { font-size: 2.2vh; font-weight: 700; margin-top: .4vh; }
+.tv-stufe small { font-size: 1.45vh; color: var(--text-muted, #6e6e73); line-height: 1.25; min-height: 3.7vh; }
+.tv-stufe.stau small { color: var(--f); font-weight: 700; }
+.tv-prod-unten { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.6vw; min-height: 0; }
+.tv-kunden { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5vh 2vw; }
+.tv .logo-frame.pr-logo { width: 4vh; height: 4vh; min-width: 4vh; border-radius: 1.1vh; }
+.tv .pr-kunde-zeile strong { font-size: 1.9vh; }
+.tv .pr-kunde-zeile span { font-size: 1.5vh; }
+.tv .pr-balken { height: 1.3vh; }
+.tv .pr-legende { font-size: 1.35vh; margin-top: 1.6vh; }
+.tv .pr-legende i { width: 1.1vh; height: 1.1vh; }
+.tv-drehs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2vh 1vw; }
+.tv .pr-dreh { padding: 1.2vh .9vw; gap: .8vh; border-radius: 1.6vh; }
+.tv .pr-dreh-tag strong { font-size: 2.3vh; }
+.tv .pr-dreh-tag span, .tv .pr-dreh-wer small, .tv .pr-dreh-stand { font-size: 1.45vh; }
+.tv .pr-dreh-wer strong { font-size: 1.8vh; }
+
+/* Woche */
+.tv-woche { display: grid; grid-template-columns: repeat(7, 1fr); gap: .9vw; }
+.tv-tag { display: flex; flex-direction: column; gap: 1vh; padding: 1.6vh .8vw; }
+.tv-tag.heute { box-shadow: inset 0 0 0 .35vh var(--akzent, #ff6a1f); }
+.tv-tag h2 { justify-content: space-between; align-items: baseline; margin-bottom: .6vh; }
+.tv-tag h2 span { font-size: 2.2vh; color: var(--text-muted, #6e6e73); font-weight: 600; }
+.tv-tag h2 b { font-size: 4vh; letter-spacing: -0.03em; }
+.tv-tag.heute h2 b { color: var(--akzent, #ff6a1f); }
+.tv-frei { margin: 0; color: var(--text-dim, #86868b); font-size: 1.8vh; }
+.tv-termin { border-left: .45vh solid var(--f); background: color-mix(in srgb, var(--f) 10%, #fff); border-radius: 1.1vh; padding: .9vh .6vw; display: flex; flex-direction: column; min-width: 0; }
+.tv-termin.dreh { background: var(--f); color: #fff; }
+.tv-termin small { font-size: 1.4vh; opacity: .75; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tv-termin strong { font-size: 1.8vh; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-post { display: flex; align-items: center; gap: .5vw; min-width: 0; }
+.tv-post .st-logo { width: 3.4vh; height: 3.4vh; flex: none; border-radius: .9vh; }
+.tv-post span { display: flex; flex-direction: column; min-width: 0; }
+.tv-post strong { font-size: 1.65vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-post small { font-size: 1.3vh; color: var(--akzent-tief, #f05a0e); font-weight: 600; }
+.tv-post.ok small, .tv-post.raus small { color: var(--gruen, #34c759); }
+.tv-post.raus strong { color: var(--text-muted, #6e6e73); }
+.tv-mehr { margin: auto 0 0; font-size: 1.5vh; color: var(--text-dim, #86868b); font-weight: 600; }
+
+/* Vertrieb & Geld */
+.tv-zahlen { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 1.6vw; }
+.tv-geld, .tv-trichter { display: flex; flex-direction: column; }
+.tv-gross { white-space: nowrap; font-size: 11vh; font-weight: 750; letter-spacing: -0.045em; line-height: 1.05; font-variant-numeric: tabular-nums; margin-top: 1vh; }
+.tv-geldbalken { height: 1.6vh; border-radius: 999px; background: var(--fill-2, #ececf0); overflow: hidden; margin: 2vh 0 1.2vh; }
+.tv-geldbalken i { display: block; height: 100%; border-radius: 999px; background: var(--gruen, #34c759); transition: width .8s; }
+.tv-geldzeile { display: flex; justify-content: space-between; font-size: 2vh; color: var(--text-muted, #6e6e73); }
+.tv-geldzeile b, .tv-ziel b { color: var(--text, #1d1d1f); }
+.tv-ziel { margin: 1.6vh 0 0; font-size: 1.9vh; color: var(--text-muted, #6e6e73); }
+.tv-prokunde { margin-top: auto; padding-top: 2vh; display: flex; flex-direction: column; }
+.tv-prokunde div { display: flex; justify-content: space-between; gap: 1vw; font-size: 1.9vh; padding: .8vh 0; border-top: 1px solid var(--sep, #f0f0f2); }
+.tv-prokunde span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-prokunde b { font-variant-numeric: tabular-nums; color: var(--text-muted, #6e6e73); font-weight: 650; }
+.tv-prokunde .bezahlt b { color: var(--gruen, #34c759); }
+.tv-trichter-zeile { display: grid; grid-template-columns: 9vw 1fr 3vw; align-items: center; gap: .8vw; padding: 1.5vh 0; font-size: 2.1vh; }
+.tv-trichter-zeile div { height: 3.2vh; border-radius: .9vh; background: var(--fill-2, #f0f0f3); overflow: hidden; }
+.tv-trichter-zeile i { display: block; height: 100%; border-radius: .9vh; background: var(--text, #1d1d1f); transition: width .8s; }
+.tv-trichter-zeile.offer i, .tv-trichter-zeile.talking i { background: var(--akzent, #ff6a1f); }
+.tv-trichter-zeile.won i { background: var(--gruen, #34c759); }
+.tv-trichter-zeile b { text-align: right; font-size: 2.6vh; font-variant-numeric: tabular-nums; }
+.tv-trichter .tv-ziel { margin-top: auto; }
+/* Feinschliff nach erster Sichtung */
+.tv-prod { grid-template-rows: 1fr 1.12fr; }
+.tv-kunden { gap: 2vh 2.4vw; }
+.tv .pr-kunde { gap: .9vw; }
+.tv .pr-kunde-zeile { margin-bottom: .8vh; }
+.tv .pr-kunde-zeile strong { font-size: 2.15vh; }
+.tv .pr-kunde-zeile span { font-size: 1.6vh; }
+.tv .pr-balken { height: 1.7vh; }
+.tv .logo-fallback { font-size: 1.5vh; }
+.tv-prod-unten .tv-karte { display: flex; flex-direction: column; }
+.tv-prod-unten .pr-legende { margin-top: auto; padding-top: 1.2vh; }
+.tv-drehs { flex: 1; min-height: 0; grid-auto-rows: 1fr; }
+.tv .pr-dreh { justify-content: space-between; gap: .4vh; padding: 1vh .9vw; overflow: hidden; }
+.tv .pr-dreh-tag { display: flex; align-items: baseline; gap: .6vw; }
+.tv .pr-dreh-tag strong { font-size: 2.2vh; }
+.tv-spalte .tv-karte { display: flex; flex-direction: column; }
+.tv-spalte .tv-mehr { margin-top: auto; padding-top: .6vh; }
+
+/* Tagesplan auf dem Fernseher: gross, fuellt die Karte, laeuft mit der Uhr mit */
+.tv-plan .kal-tagplan { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tv-plan .kal-scroll { flex: 1; min-height: 0; height: auto; padding-top: 1.4vh; }
+.tv-plan .kal-ganz { display: none; }
+.tv-plan .kal-tagplan.kompakt .kal-spalten-kopf { margin-left: 4.2vw; font-size: 1.8vh; }
+.tv-plan .kal-tagplan.kompakt .kal-zeit { grid-template-columns: 4.2vw 1fr; }
+.tv-plan .kal-tagplan.kompakt .kal-stunden span { font-size: 1.8vh; right: 1vw; }
+.tv-plan .kal-tagplan.kompakt .kal-block { padding: .7vh .8vw; border-radius: 1.1vh; border-left-width: .45vh; pointer-events: none; }
+.tv-plan .kal-tagplan.kompakt .kal-block strong { font-size: 2vh; }
+.tv-plan .kal-tagplan.kompakt .kal-block small { font-size: 1.6vh; }
+.tv-plan .kal-ganztags button { font-size: 1.8vh; padding: .6vh 1vw; pointer-events: none; }
+.tv-spalte .tv-karte.tv-posten { flex: 1.55; }
+.tv .pr-kunde-zeile { flex-direction: column; align-items: flex-start; gap: .1vh; }
+
+/* ---- Handy (Hochformat, Touch): gleiche Inhalte, aber als scrollbare Seite mit Szenen zum Antippen ---- */
+@media (max-width: 760px) {
+  body.tv-modus { overflow: auto; cursor: auto; }
+  .tv { height: auto; min-height: 100vh; padding: 0 14px 20px; gap: 12px; transition: none; }
+  .tv-kopf { position: sticky; top: 0; z-index: 5; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 0 8px; background: #f5f5f7; }
+  .tv-datum { font-size: 17px; }
+  .tv-uhr { font-size: 22px; margin-left: auto; }
+  .tv-szenen { order: 3; width: 100%; margin: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .tv-szenen::-webkit-scrollbar { display: none; }
+  .tv-szenen button { flex: none; min-height: 40px; padding: 0 15px; font-size: 14.5px; background: #fff; -webkit-tap-highlight-color: transparent; }
+  .tv-raster, .tv-prod, .tv-prod-unten, .tv-woche, .tv-zahlen { display: flex; flex-direction: column; gap: 12px; flex: none; }
+  .tv-szene, .tv-spalte { flex: none; gap: 12px; }
+  .tv-karte, .tv-spalte .tv-karte, .tv-spalte .tv-karte.tv-posten { flex: none; padding: 15px; border-radius: 18px; overflow: visible; }
+  .tv-karte h2 { font-size: 17px; margin-bottom: 10px; }
+  .tv-zeile { gap: 11px; padding: 10px 0; font-size: 16px; }
+  .tv-zeile .st-logo { width: 36px; height: 36px; }
+  .tv-leer, .tv-frei { font-size: 15px; }
+  .tv-mehr { font-size: 13px; margin-top: 8px; }
+  .tv-plan .kal-scroll { flex: none; height: 46vh; }
+  .tv-plan .kal-tagplan.kompakt .kal-spalten-kopf { margin-left: 40px; font-size: 13px; }
+  .tv-plan .kal-tagplan.kompakt .kal-zeit { grid-template-columns: 40px 1fr; }
+  .tv-plan .kal-tagplan.kompakt .kal-stunden span { font-size: 12.5px; right: 8px; }
+  .tv-plan .kal-tagplan.kompakt .kal-block { padding: 5px 9px; }
+  .tv-plan .kal-tagplan.kompakt .kal-block strong { font-size: 14.5px; }
+  .tv-plan .kal-tagplan.kompakt .kal-block small { font-size: 12.5px; }
+  .tv-rail { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .tv-stufe { padding: 12px; border-radius: 14px; }
+  .tv-saeule { display: none; }
+  .tv-kunden, .tv-drehs { grid-template-columns: 1fr; gap: 14px; }
+  .tv .logo-frame.pr-logo { width: 34px; height: 34px; min-width: 34px; border-radius: 10px; }
+  .tv-tag { padding: 15px; gap: 9px; }
+  .tv-termin { padding: 9px 11px; border-left-width: 4px; border-radius: 10px; }
+  .tv-post { gap: 10px; }
+  .tv-post .st-logo { width: 32px; height: 32px; }
+  .tv-gross { font-size: 17vw; }
+  .tv-geldzeile, .tv-ziel { font-size: 15px; }
+  .tv-trichter-zeile { grid-template-columns: 104px 1fr 26px; gap: 10px; padding: 11px 0; font-size: 15.5px; }
+  .tv-fuss { font-size: 12.5px; gap: 12px; padding: 0; }
+  .tv-lauf { display: none; }
+}

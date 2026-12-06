@@ -10,7 +10,6 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import Modal from '../components/Modal'
-import ProduktionKopf from '../components/ProduktionKopf'
 import { Folder, ChevronRight } from 'lucide-react'
 import {
   BASIS, brotkrumen, dropbox, dropboxWebLink, groesse, relativ, sortiert,
@@ -167,7 +166,7 @@ export default function Medien() {
 
   return (
     <>
-      <ProduktionKopf unter={status ? `Dropbox${status.konto ? ` · ${status.konto}` : ''}` : 'Dropbox'} />
+      <h1 className="h-gruss">Medien</h1>
       {pfad && (
         <div className="m-extern">
           <a className="n-mehr-link" href={dropboxWebLink(pfad)} target="_blank" rel="noopener noreferrer">In Dropbox öffnen</a>

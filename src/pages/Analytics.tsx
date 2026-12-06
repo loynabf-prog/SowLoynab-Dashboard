@@ -27,7 +27,6 @@ import {
   BLOECKE, TAGE, TAGE_LANG, type AnalyseVideo, type Sortierung,
 } from '../lib/analyse'
 import LineChart from '../components/LineChart'
-import BereichReiter from '../components/BereichReiter'
 import '../styles/zahlen.css'
 import Modal from '../components/Modal'
 import { zahlenJetztHolen } from '../lib/videoAktionen'
@@ -194,7 +193,6 @@ export default function Analytics() {
 
   return (
     <>
-      <BereichReiter />
       {fehler && <div className="n-gruppe"><div className="n-leer">Konnte nicht laden: {fehler}</div></div>}
 
       <div className="n-segment" role="tablist" aria-label="Zeitraum">

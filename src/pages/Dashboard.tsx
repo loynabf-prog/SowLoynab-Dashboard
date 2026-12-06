@@ -14,7 +14,6 @@ import Modal from '../components/Modal'
 import LogoFrame from '../components/LogoFrame'
 import LogoCropper from '../components/LogoCropper'
 import { heute } from '../lib/datum'
-import BereichReiter from '../components/BereichReiter'
 import '../styles/kunden.css'
 import ReichweiteBalken from '../components/ReichweiteBalken'
 import { reichweite, agenturFaden, reichweiteSatz, type Reichweite } from '../lib/reichweite'
@@ -163,7 +162,6 @@ export default function Dashboard() {
         </div>
         <button className="ku-neu" onClick={() => setShowAdd(true)} aria-label="Kunde anlegen"><Plus strokeWidth={2.6} /></button>
       </div>
-      <BereichReiter />
 
       {faden.ziel > 0 && (
         <ReichweiteBalken r={faden} titel="Agentur" satz={reichweiteSatz(faden)} />

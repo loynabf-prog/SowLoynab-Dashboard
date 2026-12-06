@@ -1,0 +1,26 @@
+# SowLoynab-Dashboard (CRM) – Arbeitsregeln für Claude
+
+Fassie und Lion tragen nichts von Hand ein – Claude trägt auf Zuruf ein. Das CRM ist die Anzeige (läuft auf dem Fernseher: `/tv`).
+
+## Ein Ort pro Sache
+| Was | Wo im CRM | Wo in der Datenbank |
+|---|---|---|
+| Wo steht jedes Video | `/produktion` (Brett mit 7 Stufen) | `videos` – Stufe wird in `src/lib/pipeline.ts` (`phaseVon`) berechnet, nirgends sonst |
+| Skript | Video anklicken auf `/produktion` | `videos.script` |
+| Drehtag | Streifen oben auf `/produktion`, Kalender (Kategorie „Dreh“) | `events` mit `kind='dreh'`, `client_id`, `planned_videos`; Videos hängen über `videos.shoot_event_id` dran |
+| Posting | `/plan` | `videos.scheduled_date/time`, `status='planned'`, nach dem Posten `status='posted'` + `posted_at` |
+| Schnitt + Änderungswünsche | `/schnitt/:id` | `videos.produktion_stufe`, `video_aenderungen` |
+| Monats-Soll je Kunde | Balken unten auf `/produktion`, `/monate` | `client_month_plans.quota` (sonst `clients.monthly_quota`) |
+| Anfragen / Erstgespräche | `/leads`, `/termine` | `leads`, `termin_slots` |
+| Fernseher | `/tv` (4 Szenen, wechseln von selbst; `/tv?szene=produktion` hält eine fest) | `src/lib/leitstand.ts` |
+
+## Stufen eines Videos (genau diese Reihenfolge)
+Idee → Skript (`script` gefüllt) → Gedreht (`prep_shot`) → Schnitt (`produktion_stufe='roh'` oder offener Änderungswunsch) → Prüfen (`pruefung`/`feinschliff`) → Bereit (`fertig` oder `status='ready'`) → Eingeplant (`status='planned'`) → Gepostet.
+
+## Beim Eintragen
+- Neuer Drehtag: `events` anlegen (`kind='dreh'`, `kategorie='dreh'`, Kunde, Datum, Uhrzeit, `planned_videos`), dann die Videos des Drehs mit `shoot_event_id` verknüpfen. Nach dem Dreh `prep_shot=true` setzen.
+- Skript fertig: Text in `videos.script` (nicht in `notes`).
+- Keine neue Stufen-Logik in Seiten schreiben – immer `phaseVon` aus `lib/pipeline.ts` benutzen.
+
+## Prüfen vor dem Hochladen
+`npm run typecheck && npm test && npm run build`. Ansicht ohne Login mit Beispieldaten (nur lokal): `/vorschau/tv`, `/vorschau/produktion`. Vor dem Live-Schalten den Prüfer `crm-sicherheit` laufen lassen.

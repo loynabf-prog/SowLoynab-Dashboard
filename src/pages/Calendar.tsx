@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext'
 import { useTeam } from '../context/TeamContext'
 import TerminModal from '../components/TerminModal'
 import Tagesplan from '../components/Tagesplan'
+import Wochenplan from '../components/Wochenplan'
 import type { CalEventRow } from '../lib/types'
 import { heute as heuteIso } from '../lib/datum'
 import { AGENTUR, AGENTUR_FARBE, KATEGORIEN, MONATE, WT, ausIso, iso, liegtAn, plus, spurVon, terminFarbe, type Spur } from '../lib/kalender'
@@ -36,6 +37,9 @@ export default function Calendar() {
   const [tag, setTag] = useState(() => new URLSearchParams(location.search).get('tag') ?? heute)
   const [termine, setTermine] = useState<CalEventRow[]>([])
   const [aus, setAus] = useState<string[]>([])
+  // Monat oder Woche -- die Wahl bleibt auf dem Geraet gemerkt
+  const [ansicht, setAnsicht] = useState<'monat' | 'woche'>(() => (localStorage.getItem('kal-ansicht') === 'woche' ? 'woche' : 'monat'))
+  const waehleAnsicht = (a: 'monat' | 'woche') => { setAnsicht(a); localStorage.setItem('kal-ansicht', a) }
   const [modal, setModal] = useState<{ termin: CalEventRow | null; datum?: string; wer?: string[]; zeit?: string } | null>(null)
 
   const spuren: Spur[] = useMemo(() => [
@@ -112,8 +116,15 @@ export default function Calendar() {
         })}
       </div>
 
+      <div className="kal-ansicht" role="tablist" aria-label="Ansicht">
+        <button role="tab" aria-selected={ansicht === 'monat'} className={ansicht === 'monat' ? 'an' : ''} onClick={() => waehleAnsicht('monat')}>Monat</button>
+        <button role="tab" aria-selected={ansicht === 'woche'} className={ansicht === 'woche' ? 'an' : ''} onClick={() => waehleAnsicht('woche')}>Woche</button>
+      </div>
+
+      {ansicht === 'woche' && <Wochenplan tag={tag} heute={heute} termine={termine} personen={personen} spuren={spuren} sichtbar={sichtbar.map((s) => s.key)} onTag={waehlen} />}
+
       {/* Monat */}
-      <section className="kal-monat">
+      {ansicht === 'monat' && <section className="kal-monat">
         <div className="kal-monat-kopf">
           <button onClick={() => monatWechseln(-1)} aria-label="Vorheriger Monat"><ChevronLeft /></button>
           <strong>{MONATE[m - 1]} {j}</strong>
@@ -134,7 +145,7 @@ export default function Calendar() {
             )
           })}
         </div>
-      </section>
+      </section>}
 
       {/* Der Tag: Zeitleiste 5-20 Uhr (Fassie, 01.11.2026). Agentur = volle
           Breite, Fassie = linke Haelfte, Lion = rechte Haelfte. */}

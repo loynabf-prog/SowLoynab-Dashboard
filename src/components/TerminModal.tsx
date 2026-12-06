@@ -7,13 +7,15 @@
 // niemand ausgewaehlt heisst "fuer alle" -- der haeufigere Fall, fuer den
 // man nichts tun muss.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Modal from './Modal'
 import { supabase } from '../lib/supabase'
 import { useTeam } from '../context/TeamContext'
 import type { CalEventRow, EventKind } from '../lib/types'
 import { heute } from '../lib/datum'
-import { KATEGORIEN, kategorieVon, type Kategorie } from '../lib/kalender'
+import { KATEGORIEN, kategorieVon, WT, ausIso, type Kategorie } from '../lib/kalender'
+import { leseTermin } from '../lib/terminText'
+import { alsMinuten } from '../lib/ueberlappung'
 
 
 export default function TerminModal({
@@ -23,6 +25,7 @@ export default function TerminModal({
   artVorgabe,
   werVorgabe,
   zeitVorgabe,
+  kundenListe,
   userId,
   onClose,
   onSaved,
@@ -37,16 +40,18 @@ export default function TerminModal({
   werVorgabe?: string[]
   /** Vorbelegte Uhrzeit (Tipp in die Zeitleiste), "HH:MM". */
   zeitVorgabe?: string
+  /** Kunden schon geladen? Dann nicht noch einmal holen. */
+  kundenListe?: { id: string; name: string }[]
   userId: string | null
   onClose: () => void
   onSaved: () => void
 }) {
   const { members } = useTeam()
-  const [kunden, setKunden] = useState<{ id: string; name: string }[]>([])
+  const [kunden, setKunden] = useState<{ id: string; name: string }[]>(kundenListe ?? [])
   const [clientId, setClientId] = useState<string>(termin?.client_id ?? kunde?.id ?? '')
   const [title, setTitle] = useState(termin?.title ?? '')
-  // Alte Drehtag-Termine (kind 'dreh') werden als normaler Termin bearbeitet.
-  const [kind, setKind] = useState<EventKind>(termin?.kind === 'dreh' ? 'termin' : (termin?.kind ?? artVorgabe ?? 'termin'))
+  // Drehtage bleiben Drehtage (kind 'dreh', Kategorie "Dreh") -- die Seite Produktion haengt daran.
+  const [kind, setKind] = useState<EventKind>(termin?.kind ?? artVorgabe ?? 'termin')
   const [von, setVon] = useState(termin?.starts_on ?? datum ?? heute())
   const [bis, setBis] = useState(termin?.ends_on ?? '')
   const [startZeit, setStartZeit] = useState(termin?.starts_at?.slice(0, 5) ?? zeitVorgabe ?? '')
@@ -57,9 +62,66 @@ export default function TerminModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Neuer Termin: Tag, Uhrzeit, Dauer und Kunde aus dem Text lesen ("Mi 14 Uhr Abstimmung Hajo").
+  // Was man von Hand einstellt, gewinnt immer -- der Text fasst das Feld dann nicht mehr an.
+  const hand = useRef({ tag: false, zeit: false, kunde: false, kategorie: false })
+  const basis = useRef({ von, startZeit, endZeit, clientId, kategorie, kind })
+  const lesung = useMemo(() => leseTermin(title, { heute: heute(), kunden }), [title, kunden])
+  const liest = !termin
   useEffect(() => {
+    if (!liest) return
+    const b = basis.current
+    if (!hand.current.tag) setVon(lesung.datum ?? b.von)
+    if (!hand.current.zeit) { setStartZeit(lesung.start ?? b.startZeit); setEndZeit(lesung.start ? lesung.ende ?? '' : b.endZeit) }
+    if (!hand.current.kunde) setClientId(lesung.clientId ?? b.clientId)
+    if (!hand.current.kategorie) {
+      const kunde = hand.current.kunde ? clientId : lesung.clientId ?? b.clientId
+      if (lesung.dreh) { setKategorie('dreh'); setKind('dreh') }
+      else if (kunde && b.kategorie === 'termin') { setKategorie('kunde'); setKind('termin') }
+      else { setKategorie(b.kategorie); setKind(b.kind) }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lesung, liest])
+  const erkannt = liest ? [
+    lesung.datum && `${WT[(ausIso(lesung.datum).getDay() + 6) % 7]} ${ausIso(lesung.datum).getDate()}.${ausIso(lesung.datum).getMonth() + 1}.`,
+    lesung.start && `${lesung.start}–${lesung.ende}`,
+    lesung.kundeName && `Kunde ${lesung.kundeName}`,
+    lesung.dreh && 'Drehtag',
+  ].filter(Boolean) as string[] : []
+  const titelFertig = liest ? lesung.titel : title.trim()
+
+  // Warnen, bevor gespeichert wird: liegt zur selben Zeit schon etwas bei derselben Person (oder der Agentur)?
+  const [gleichzeitig, setGleichzeitig] = useState<{ id: string; title: string; starts_at: string; ends_at: string | null }[]>([])
+  const werKey = wer.join(',')
+  useEffect(() => {
+    const a = alsMinuten(startZeit)
+    if (a == null || !von || (bis && bis !== von)) { setGleichzeitig([]); return }
+    const z = Math.max(alsMinuten(endZeit) ?? a + 60, a + 1)
+    let ab = false
+    const t = window.setTimeout(async () => {
+      const { data } = await supabase.from('events').select('id, title, starts_at, ends_at, member_ids, ends_on')
+        .is('deleted_at', null).eq('starts_on', von).not('starts_at', 'is', null)
+      if (ab) return
+      const team = members.map((m) => m.id)
+      const eigen = (ids: string[] | null) => { const x = (ids ?? []).filter((i) => team.includes(i)); return x.length === 1 ? x[0] : null }
+      const ich = eigen(wer)
+      setGleichzeitig(((data ?? []) as { id: string; title: string; starts_at: string; ends_at: string | null; member_ids: string[] | null }[]).filter((e) => {
+        if (e.id === termin?.id) return false
+        const ea = alsMinuten(e.starts_at)!, ez = Math.max(alsMinuten(e.ends_at) ?? ea + 60, ea + 1)
+        if (ea >= z || a >= ez) return false
+        const er = eigen(e.member_ids)
+        return !ich || !er || ich === er
+      }))
+    }, 350)
+    return () => { ab = true; window.clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [von, bis, startZeit, endZeit, werKey, members.length])
+
+  useEffect(() => {
+    if (kundenListe) return
     supabase.from('clients').select('id, name').is('deleted_at', null).order('name')
       .then(({ data }) => setKunden((data ?? []) as { id: string; name: string }[]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function speichern(e: React.FormEvent) {
@@ -68,7 +130,7 @@ export default function TerminModal({
     setBusy(true)
     setError(null)
     const daten = {
-      title: title.trim(),
+      title: titelFertig || title.trim(),
       kind,
       starts_on: von,
       ends_on: bis && bis !== von ? bis : null,
@@ -115,7 +177,7 @@ export default function TerminModal({
                 key={k.key}
                 className={`wer-btn ${kategorie === k.key ? 'on' : ''}`}
                 style={kategorie === k.key ? { background: k.farbe, borderColor: k.farbe, color: '#fff' } : { borderColor: k.farbe, color: k.farbe }}
-                onClick={() => { setKategorie(k.key); setKind(k.key === 'sport' ? 'spiel' : k.key === 'arbeit' ? 'arbeit' : 'termin') }}
+                onClick={() => { hand.current.kategorie = true; setKategorie(k.key); setKind(k.key === 'dreh' ? 'dreh' : k.key === 'sport' ? 'spiel' : k.key === 'arbeit' ? 'arbeit' : 'termin') }}
               >
                 {k.name}
               </button>
@@ -129,15 +191,22 @@ export default function TerminModal({
             id="tmtitle"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={kind === 'arbeit' ? 'z. B. Spätschicht' : kind === 'spiel' ? 'z. B. Auswärtsspiel' : 'z. B. Drehtag Hajo'}
+            placeholder={kind === 'arbeit' ? 'z. B. Spätschicht' : kind === 'spiel' ? 'z. B. Auswärtsspiel' : 'z. B. Mi 14 Uhr Abstimmung Hajo'}
             autoFocus
             required
           />
+          {liest && erkannt.length > 0 && (
+            <p className="tm-erkannt" aria-live="polite">
+              <span>Erkannt:</span> {erkannt.map((x) => <b key={x}>{x}</b>)}
+              {titelFertig !== title.trim() && <em>Titel: „{titelFertig}“</em>}
+            </p>
+          )}
+          {liest && erkannt.length === 0 && !title && <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Tipp: Tag, Uhrzeit und Kunde einfach mitschreiben – „Mi 14 Uhr Abstimmung Hajo“.</p>}
         </div>
 
         <div>
           <label htmlFor="tmkunde">Kunde <span className="muted">(optional)</span></label>
-          <select id="tmkunde" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+          <select id="tmkunde" value={clientId} onChange={(e) => { hand.current.kunde = true; setClientId(e.target.value) }}>
             <option value="">— kein Kunde, interner Termin —</option>
             {kunden.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
@@ -181,7 +250,7 @@ export default function TerminModal({
         <div className="row" style={{ gap: 12 }}>
           <div style={{ flex: 1 }}>
             <label htmlFor="tmvon">Von *</label>
-            <input id="tmvon" type="date" value={von} onChange={(e) => setVon(e.target.value)} required />
+            <input id="tmvon" type="date" value={von} onChange={(e) => { hand.current.tag = true; setVon(e.target.value) }} required />
           </div>
           <div style={{ flex: 1 }}>
             <label htmlFor="tmbis">Bis <span className="muted">(optional)</span></label>
@@ -192,16 +261,23 @@ export default function TerminModal({
         <div className="row" style={{ gap: 12 }}>
           <div style={{ flex: 1 }}>
             <label htmlFor="tmvz">Ab</label>
-            <input id="tmvz" type="time" value={startZeit} onChange={(e) => setStartZeit(e.target.value)} />
+            <input id="tmvz" type="time" value={startZeit} onChange={(e) => { hand.current.zeit = true; setStartZeit(e.target.value) }} />
           </div>
           <div style={{ flex: 1 }}>
             <label htmlFor="tmbz">Bis</label>
-            <input id="tmbz" type="time" value={endZeit} onChange={(e) => setEndZeit(e.target.value)} />
+            <input id="tmbz" type="time" value={endZeit} onChange={(e) => { hand.current.zeit = true; setEndZeit(e.target.value) }} />
           </div>
         </div>
         <p className="muted" style={{ fontSize: 12, marginTop: -6 }}>
           Beide Zeiten leer = ganztägig.
         </p>
+        {gleichzeitig.length > 0 && (
+          <div className="tm-doppelt" role="alert">
+            <strong>Achtung, da ist schon etwas:</strong>
+            {gleichzeitig.slice(0, 3).map((e) => <span key={e.id}>„{e.title}“ {e.starts_at.slice(0, 5)}{e.ends_at ? `–${e.ends_at.slice(0, 5)}` : ''}</span>)}
+            <small>Du kannst trotzdem speichern – im Kalender stehen beide nebeneinander.</small>
+          </div>
+        )}
 
         <div>
           <label htmlFor="tmnotes">Notiz <span className="muted">(optional)</span></label>

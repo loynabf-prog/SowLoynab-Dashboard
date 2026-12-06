@@ -1,0 +1,146 @@
+/* Produktion: Drehtage, Stufen-Board, Monat je Kunde. Nur Tokens, keine eigenen Farben
+   ausser den Stufenfarben (lib/pipeline.ts) und der Kundenfarbe (--f). */
+.pr { max-width: 1680px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.pr-leer { padding: 60px 0; text-align: center; color: var(--text-dim); }
+.pr-kopf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pr-kennzahl { background: var(--bg-card); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pr-kennzahl b { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr-kennzahl span { font-size: 13.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-kennzahl.warn b { color: var(--akzent-tief, #f05a0e); }
+
+.pr-block { background: var(--bg-card); border-radius: var(--radius); padding: 16px 18px 18px; min-width: 0; }
+.pr-block h2 { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.pr-block h2 svg { width: 18px; height: 18px; color: var(--akzent); }
+.pr-zeile-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.pr-zeile-kopf h2 { margin: 0; }
+.pr-hinweis { margin: 0; color: var(--text-dim); font-size: 14.5px; }
+.pr-filter { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.pr-filter::-webkit-scrollbar { display: none; }
+.pr-filter button { flex: none; border: none; border-radius: 999px; padding: 6px 12px; background: var(--fill-2, #f0f0f3); color: var(--text-muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.pr-filter button.on { background: var(--text); color: #fff; }
+
+.logo-frame.pr-logo { width: 30px; height: 30px; min-width: 30px; border-radius: 9px; flex: none; box-shadow: none; }
+.pr-logo .logo-fallback { font-size: 11.5px; }
+
+/* Drehtage */
+.pr-drehs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 250px); gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.pr-dreh { border-radius: 14px; padding: 12px 13px; background: var(--fill-2, #f5f5f7); display: flex; flex-direction: column; gap: 9px; border-left: 4px solid var(--border-strong, #d1d1d6); min-width: 0; }
+.pr-dreh.dreh { border-left-color: var(--f); background: color-mix(in srgb, var(--f) 9%, #fff); }
+.pr-dreh-tag strong { display: block; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.pr-dreh-tag span { font-size: 12.5px; color: var(--text-muted); }
+.pr-dreh-wer { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.pr-dreh-wer span { display: flex; flex-direction: column; min-width: 0; }
+.pr-dreh-wer strong, .pr-dreh-wer small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-dreh-wer strong { font-size: 14.5px; font-weight: 650; }
+.pr-dreh-wer small { font-size: 12.5px; color: var(--text-muted); }
+.pr-dreh-stand { display: flex; gap: 12px; font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
+.pr-dreh-stand span { display: inline-flex; align-items: center; gap: 4px; }
+.pr-dreh-stand svg { width: 13px; height: 13px; }
+.pr-dreh-stand .fehlt { color: var(--rot, #ff3b30); }
+
+/* Board */
+.pr-board { display: grid; grid-template-columns: repeat(7, minmax(170px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.pr-spalte { background: var(--fill-2, #f5f5f7); border-radius: 14px; padding: 8px; min-width: 0; display: flex; flex-direction: column; }
+.pr-spalte-kopf { display: flex; align-items: center; gap: 7px; padding: 4px 6px 9px; }
+.pr-spalte-kopf i { width: 9px; height: 9px; border-radius: 50%; background: var(--f); flex: none; }
+.pr-spalte-kopf strong { font-size: 14px; font-weight: 650; }
+.pr-spalte-kopf span { margin-left: auto; min-width: 24px; text-align: center; padding: 1px 7px; border-radius: 999px; background: var(--f); color: #fff; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pr-karten { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; scrollbar-width: thin; }
+.pr-nichts { text-align: center; color: var(--text-dim); padding: 14px 0; font-size: 13px; }
+.pr-karte { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border: none; border-radius: 11px; background: var(--bg-card); text-align: left; font: inherit; color: inherit; cursor: pointer; box-shadow: 0 0 0 1px var(--sep, rgba(0,0,0,.06)); }
+.pr-karte:hover { box-shadow: 0 0 0 1.5px var(--f); }
+.pr-karte-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pr-karte-text strong { font-size: 13.5px; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-karte-text small { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-karte-text b { font-weight: 600; }
+.pr-karte-text b.rot { color: var(--rot, #ff3b30); }
+.pr-karte-text b.gelb { color: var(--akzent-tief, #f05a0e); }
+.pr-skript { width: 14px; height: 14px; flex: none; color: #af52de; }
+
+/* Monat je Kunde */
+.pr-kunden { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px 26px; }
+.pr-kunde { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.pr-kunde-mitte { flex: 1; min-width: 0; }
+.pr-kunde-zeile { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.pr-kunde-zeile strong { font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-kunde-zeile span { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pr-kunde-zeile em { font-style: normal; color: var(--akzent-tief, #f05a0e); }
+.pr-kunde-zeile em.gut { color: var(--gruen, #34c759); }
+.pr-balken { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--fill-2, #ececf0); gap: 1.5px; }
+.pr-balken i { display: block; height: 100%; min-width: 3px; }
+.pr-legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 16px; font-size: 12px; color: var(--text-muted); }
+.pr-legende span { display: inline-flex; align-items: center; gap: 5px; }
+.pr-legende i { width: 9px; height: 9px; border-radius: 50%; }
+
+/* Dialog */
+.pr-dialog-kopf { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-muted); }
+.pr-pille { color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
+.pr-dialog textarea { width: 100%; resize: vertical; line-height: 1.5; }
+.pr-notiz { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fill-2, #f5f5f7); font-size: 13.5px; color: var(--text-muted); white-space: pre-wrap; }
+.pr-dialog-fuss { display: flex; justify-content: space-between; gap: 10px; }
+.pr-stau { display: inline-flex; align-items: center; gap: 6px; color: var(--akzent-tief, #f05a0e); font-weight: 650; }
+.pr-stau svg { width: 1em; height: 1em; }
+
+button.pr-kennzahl { border: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pr-stufen, .pr-stufen-satz, .pr-nur-handy { display: none; }
+
+@media (max-width: 900px) {
+  .pr-kopf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-kennzahl span { white-space: normal; }
+  .pr-kennzahl b { font-size: 26px; }
+  .pr-kunden { grid-template-columns: 1fr; }
+  .pr-kunde-zeile { flex-direction: column; align-items: flex-start; gap: 1px; }
+}
+
+/* ---- Handy (Hochformat, Daumen): eine Stufe zur Zeit, grosse Tippflaechen, nichts faellt seitlich raus ---- */
+@media (max-width: 760px) {
+  .pr { gap: 10px; }
+  .pr-kopf { gap: 8px; }
+  .pr-kennzahl { padding: 12px 14px; }
+  .pr-kennzahl:active { transform: scale(.98); }
+  .pr-block { padding: 14px 14px 16px; }
+  .pr-block h2 { font-size: 16px; margin-bottom: 12px; }
+
+  /* Drehtage: eine Karte fast bildschirmbreit, rastet beim Wischen ein, die naechste schaut rein */
+  .pr-drehs { grid-auto-columns: 78%; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; scroll-padding-left: 14px; }
+  .pr-drehs::-webkit-scrollbar { display: none; }
+  .pr-dreh { scroll-snap-align: start; }
+
+  /* Kundenfilter und Stufen: wischbare Reihen, 40px hoch */
+  .pr-zeile-kopf { margin-bottom: 10px; }
+  .pr-filter { margin: 0 -14px; padding: 0 14px; max-width: none; width: calc(100% + 28px); }
+  .pr-filter button { padding: 9px 14px; font-size: 14px; }
+  .pr-brett { scroll-margin-top: 8px; }
+  .pr-stufen { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px 8px; padding: 2px 14px; position: sticky; top: 0; z-index: 3; background: var(--bg-card); }
+  .pr-stufen::-webkit-scrollbar { display: none; }
+  .pr-stufen button { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border: none; border-radius: 999px; background: var(--fill-2, #f0f0f3); color: var(--text-muted); font: inherit; font-size: 14.5px; font-weight: 650; -webkit-tap-highlight-color: transparent; }
+  .pr-stufen button span { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: rgba(0,0,0,.08); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  .pr-stufen button.on { background: var(--f); color: #fff; }
+  .pr-stufen button.on span { background: rgba(255,255,255,.28); }
+  .pr-stufen-satz { display: block; margin: 0 0 10px; font-size: 13.5px; color: var(--text-muted); }
+  .pr-nur-handy { display: inline; }
+  .pr-nur-pc { display: none; }
+
+  .pr-board { display: block; overflow: visible; padding: 0; }
+  .pr-spalte { display: none; background: none; padding: 0; }
+  .pr-spalte.aktiv { display: block; }
+  .pr-spalte-kopf { display: none; }
+  .pr-karten { max-height: none; overflow: visible; gap: 8px; }
+  .pr-karte { min-height: 60px; padding: 11px 12px; gap: 11px; border-radius: 14px; background: var(--fill-2, #f5f5f7); box-shadow: none; -webkit-tap-highlight-color: transparent; }
+  .pr-karte:hover { box-shadow: none; }
+  .pr-karte:active { background: color-mix(in srgb, var(--f) 14%, var(--fill-2, #f5f5f7)); }
+  .logo-frame.pr-logo { width: 36px; height: 36px; min-width: 36px; border-radius: 10px; }
+  .pr-karte-text strong { font-size: 15.5px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  .pr-karte-text small { font-size: 13.5px; margin-top: 2px; }
+  .pr-skript { width: 18px; height: 18px; }
+  .pr-nichts { padding: 26px 0; font-size: 14.5px; }
+
+  .pr-kunde-zeile strong { font-size: 15.5px; }
+  .pr-kunde-zeile span { font-size: 13.5px; white-space: normal; }
+  .pr-balken { height: 12px; }
+
+  /* Dialog: 16px gegen den iOS-Zoom, Knoepfe untereinander und daumenbreit */
+  .pr-dialog textarea, .pr-dialog select { font-size: 16px; }
+  .pr-dialog-fuss { flex-direction: column-reverse; }
+  .pr-dialog-fuss > * { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
+}

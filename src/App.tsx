@@ -5,6 +5,8 @@ import Overview from './pages/Overview'
 import Dashboard from './pages/Dashboard'
 import ClientPage from './pages/ClientPage'
 import Leads from './pages/Leads'
+import Termine from './pages/Termine'
+import Produktion from './pages/Produktion'
 import Tasks from './pages/Tasks'
 import Calendar from './pages/Calendar'
 import Posting from './pages/Posting'
@@ -38,6 +40,10 @@ import PersonalBrand from './pages/PersonalBrand'
 import ContractSign from './pages/ContractSign'
 import Layout from './components/Layout'
 import Spinner from './components/Spinner'
+import { lazy, Suspense } from 'react'
+
+// Nur beim Entwickeln: Fernseher und Produktion mit Beispieldaten ansehen (ohne Login, ohne echte Daten).
+const Vorschau = import.meta.env.DEV ? lazy(() => import('./vorschau/Vorschau')) : null
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { session, loading, zuruecksetzen } = useAuth()
@@ -75,6 +81,7 @@ export default function App() {
         path="/login"
         element={loading ? null : session && !zuruecksetzen ? <Navigate to="/" replace /> : <Login />}
       />
+      {Vorschau && <Route path="/vorschau/:was" element={<Suspense fallback={null}><Vorschau /></Suspense>} />}
       <Route path="/tv" element={<ProtectedRoute><Fernseher /></ProtectedRoute>} />
       <Route element={<Schale />}>
         {/* Videos (frueher Backstube): Fertig -> Bereit zum Posten -> Gepostet */}
@@ -91,12 +98,13 @@ export default function App() {
         <Route path="/uebersicht" element={<Navigate to="/" replace />} />
         <Route path="/client/:id" element={<ClientPage />} />
         <Route path="/leads" element={<Leads />} />
+        <Route path="/termine" element={<Termine />} />
         <Route path="/aufgaben" element={<Tasks />} />
         <Route path="/plan" element={<Posting />} />
         <Route path="/upload" element={<Upload />} />
         <Route path="/posting" element={<Navigate to="/plan" replace />} />
         {/* Produktion laeuft seit 28.10.2026 komplett ueber die Backstube */}
-        <Route path="/produktion" element={<Navigate to="/ofen" replace />} />
+        <Route path="/produktion" element={<Produktion />} />
         <Route path="/medien" element={<Medien />} />
         <Route path="/kalender" element={<Calendar />} />
         <Route path="/leistung" element={<Performance />} />

@@ -128,3 +128,58 @@
 /* Startseite: Zeitleiste scrollt in sich (Hoehe per JS bis zur Leiste unten) */
 .kal-scroll { height: 60vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-top: 8px; scrollbar-width: none; }
 .kal-scroll::-webkit-scrollbar { display: none; }
+
+/* Gleichzeitige Termine: nebeneinander, mit Warnecke und Hinweis ueber dem Plan */
+.kal-block { right: auto; }
+.kal-block.doppelt { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rot, #ff3b30) 70%, transparent); }
+.kal-block.doppelt::after { content: '!'; position: absolute; top: 3px; right: 4px; width: 15px; height: 15px; border-radius: 50%; background: var(--rot, #ff3b30); color: #fff; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; }
+.kal-doppelt { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--rot, #ff3b30) 9%, #fff); color: var(--rot, #ff3b30); font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.kal-doppelt svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.tv-plan .kal-doppelt { font-size: 1.8vh; padding: 1vh 1vw; }
+.kal-block.doppelt { padding-right: 22px; }
+.kal-block.doppelt strong { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* Beide frei (gruen) und Vergangenes (blass) */
+.kal-frei { position: absolute; left: 0; right: 0; z-index: 0; background: color-mix(in srgb, var(--gruen, #34c759) 9%, transparent); border-left: 3px solid color-mix(in srgb, var(--gruen, #34c759) 55%, transparent); pointer-events: none; }
+.kal-frei span { position: absolute; top: 5px; right: 8px; font-style: normal; font-size: 11.5px; font-weight: 650; color: color-mix(in srgb, var(--gruen, #34c759) 75%, #0a3d1c); white-space: nowrap; }
+.kal-vorbei { position: absolute; top: 0; left: 0; right: 0; z-index: 1; background: repeating-linear-gradient(135deg, rgba(0,0,0,.022) 0 6px, transparent 6px 12px); pointer-events: none; }
+.kal-block.vorbei { opacity: .5; }
+.kal-tagplan.kompakt .kal-frei span { font-size: 10.5px; top: 3px; }
+.tv-plan .kal-frei span { font-size: 1.5vh; }
+
+/* ---- Wochenansicht: sieben schmale Zeitleisten ---- */
+.kal-ansicht { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill-2); margin-bottom: 12px; }
+.kal-ansicht button { border: none; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-muted); padding: 7px 18px; border-radius: 999px; cursor: pointer; }
+.kal-ansicht button.an { background: var(--bg-card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.kal-woche { background: var(--bg-card); border-radius: var(--radius); padding: 12px 10px 12px 4px; margin-bottom: 14px; }
+.kw-kopf, .kw-ganztags, .kw-raster { display: grid; grid-template-columns: 26px repeat(7, minmax(0, 1fr)); gap: 3px; }
+.kw-tagkopf { border: none; background: none; font: inherit; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 6px; border-radius: 10px; cursor: pointer; }
+.kw-tagkopf small { font-size: 11.5px; font-weight: 600; }
+.kw-tagkopf b { font-size: 16px; font-weight: 700; color: var(--text); width: 28px; height: 28px; line-height: 28px; border-radius: 50%; }
+.kw-tagkopf.heute b { color: var(--akzent); }
+.kw-tagkopf.gewaehlt b { background: var(--text); color: #fff; }
+.kw-tagkopf.heute.gewaehlt b { background: var(--akzent); }
+.kw-ganztags { margin-bottom: 4px; }
+.kw-ganztags > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 4px; }
+.kw-ganztags i { font-style: normal; font-size: 10px; font-weight: 650; color: #fff; border-radius: 4px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kw-raster { height: min(46vh, 420px); }
+.kw-stunden { position: relative; }
+.kw-stunden span { position: absolute; right: 3px; transform: translateY(-50%); font-size: 10px; font-weight: 600; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.kw-tag { position: relative; border: none; padding: 0; background: var(--fill-2, #f5f5f7); border-radius: 8px; overflow: hidden; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+.kw-tag.gewaehlt { box-shadow: 0 0 0 2px var(--text); }
+.kw-tag.heute.gewaehlt { box-shadow: 0 0 0 2px var(--akzent); }
+.kw-tag.vorbei { opacity: .55; }
+.kw-linie { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(0,0,0,.05); }
+.kw-frei { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--gruen, #34c759) 20%, transparent); }
+.kw-jetzt { position: absolute; left: 0; right: 0; border-top: 2px solid var(--akzent); z-index: 3; }
+.kw-block { position: absolute; z-index: 2; margin-left: 1px; border-radius: 4px; background: color-mix(in srgb, var(--f) 78%, white); border-left: 2px solid var(--f); overflow: hidden; text-align: left; }
+.kw-block.doppelt { box-shadow: 0 0 0 1.5px var(--rot, #ff3b30); }
+.kw-block em { display: none; font-style: normal; font-size: 11px; font-weight: 650; color: #fff; padding: 2px 4px; line-height: 1.15; }
+.kw-legende { display: flex; align-items: center; gap: 6px; margin: 10px 0 0 30px; font-size: 12px; color: var(--text-muted); }
+.kw-legende i { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--gruen, #34c759) 30%, transparent); flex: none; }
+@media (min-width: 900px) {
+  .kw-raster { height: 480px; }
+  .kw-block em { display: block; }
+  .kw-kopf, .kw-ganztags, .kw-raster { grid-template-columns: 34px repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .kw-stunden span { font-size: 11px; }
+}

@@ -32,15 +32,18 @@ export const RAEUME: Raum[] = [
       { to: '/', label: 'Heute', end: true },
       { to: '/kalender', label: 'Kalender' },
       { to: '/plan', label: 'Plan' },
+      { to: '/upload', label: 'Upload' },
     ], auch: ['/aufgaben', '/posting', '/zeiten'] },
   { key: 'kunden', label: 'Kunden', icon: Users,
     reiter: [
       { to: '/kunden', label: 'Kunden' },
       { to: '/monate', label: 'Monate' },
       { to: '/leads', label: 'Pipeline' },
-    ], auch: ['/client/', '/brand'] },
+    ], auch: ['/client/', '/brand', '/termine'] },
   { key: 'werkstatt', label: 'Videos', icon: Clapperboard,
+    // 06.12.2026: Produktion zuerst -- Drehtage, Skripte und jede Stufe auf einen Blick.
     reiter: [
+      { to: '/produktion', label: 'Produktion' },
       { to: '/schnitt', label: 'Schnitt' },
       { to: '/ofen', label: 'Videos' },
       { to: '/lexikon', label: 'Ideen' },

@@ -14,7 +14,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, FileText, Image as ImageIcon, File, ExternalLink, Share2, Trash2, Pencil, X, Check, Loader2, Camera, Sparkles, Images, BellRing, AlertCircle } from 'lucide-react'
-import BereichReiter from '../components/BereichReiter'
 import { useToast } from '../context/ToastContext'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -128,7 +127,6 @@ export default function Dokumente() {
 
   return (
     <div className="page">
-      <BereichReiter />
       <div className="page-head">
         <div>
           <h1>Dokumente</h1>

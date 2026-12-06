@@ -1,9 +1,11 @@
 // Kalender-Kategorien: jede Kategorie hat ihre Farbe.
 // Spalte = wessen Termin (Fassie / Lion / Agentur), Farbe = was es ist.
 
-export type Kategorie = 'kunde' | 'sport' | 'privat' | 'ehrenamt' | 'uni' | 'arbeit' | 'termin'
+export type Kategorie = 'dreh' | 'kunde' | 'sport' | 'privat' | 'ehrenamt' | 'uni' | 'arbeit' | 'termin'
 
 export const KATEGORIEN: { key: Kategorie; name: string; farbe: string }[] = [
+  // Dreh = Drehtag beim Kunden (events.kind 'dreh'); steht auf der Seite Produktion und am Fernseher.
+  { key: 'dreh', name: 'Dreh', farbe: '#e5484d' },
   { key: 'kunde', name: 'Kunde', farbe: '#ff6a1f' },
   { key: 'termin', name: 'Termin', farbe: '#30b0c7' },
   { key: 'sport', name: 'Sport', farbe: '#0a84ff' },
@@ -15,6 +17,8 @@ export const KATEGORIEN: { key: Kategorie; name: string; farbe: string }[] = [
 
 /** Kategorie eines Termins; alte Termine ohne Kategorie leiten sie aus "kind" bzw. Kunde ab. */
 export function kategorieVon(t: { kategorie?: string | null; kind?: string | null; client_id?: string | null }): Kategorie {
+  // Dreh geht vor: aeltere Drehtage tragen noch kategorie 'kunde'
+  if (t.kind === 'dreh') return 'dreh'
   if (t.kategorie && KATEGORIEN.some((k) => k.key === t.kategorie)) return t.kategorie as Kategorie
   if (t.kind === 'spiel') return 'sport'
   if (t.kind === 'arbeit') return 'arbeit'
@@ -42,6 +46,7 @@ export function terminFarbe(
 ): string {
   if (t.clients?.brand_color) return t.clients.brand_color
   const k = kategorieVon(t)
+  if (k === 'dreh') return KATEGORIEN.find((x) => x.key === 'dreh')!.farbe
   if (EIGENE_KATEGORIEN.includes(k)) return KATEGORIEN.find((x) => x.key === k)!.farbe
   const personen = spuren.filter((s) => s.key !== AGENTUR).map((s) => s.key)
   const spur = spurVon(t.member_ids, personen)

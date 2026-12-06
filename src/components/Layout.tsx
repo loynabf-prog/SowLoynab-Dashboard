@@ -50,7 +50,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Seitenleiste am Desktop: alles ausser den Hauptzielen, gruppiert nach Bereich.
   const neben = bereiche.flatMap((b) => b.seiten).filter((s) => NEBEN.includes(s.to) && !HAUPT_PFADE.includes(s.to))
   const gruppen = neben.length ? [{ titel: 'Mehr', seiten: neben }] : []
-  const breit = location.pathname.startsWith('/client/') || location.pathname === '/kalender' || location.pathname.startsWith('/chat')
+  const breit = location.pathname.startsWith('/client/') || location.pathname === '/kalender' || location.pathname === '/produktion' || location.pathname.startsWith('/chat')
   const chat = location.pathname.startsWith('/chat')
   const animKey = location.pathname.startsWith('/client/') ? 'client' : chat ? 'chat' : location.pathname
   const mehr = location.pathname === '/mehr'

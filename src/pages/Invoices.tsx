@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { euro } from '../lib/format'
 import { heute } from '../lib/datum'
-import BereichReiter from '../components/BereichReiter'
 import LexwareStand from '../components/LexwareStand'
 
 interface Invoice {
@@ -75,7 +74,6 @@ export default function Invoices() {
           <span className="sub">{loading ? 'Lade …' : 'aus Lexware'}</span>
         </div>
       </div>
-      <BereichReiter />
       <LexwareStand />
 
       <div className="fin-tiles" style={{ marginBottom: 22 }}>
