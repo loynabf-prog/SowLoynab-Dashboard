@@ -43,6 +43,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const ich = memberId ? byId(memberId) : undefined
   const bereiche = sichtbareBereiche(ich?.bereiche)
   const raum = raumVon(location.pathname)
+  // Seitenleiste: Aufgaben/Zeiterfassung/Team haben dort einen eigenen Eintrag --
+  // dann nicht zusaetzlich den Raum "Heute" markieren und aufklappen.
+  const nebenAktiv = NEBEN.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'))
+  const raumSeite = nebenAktiv ? undefined : raum
   // Seitenleiste am Desktop: alles ausser den Hauptzielen, gruppiert nach Bereich.
   const neben = bereiche.flatMap((b) => b.seiten).filter((s) => NEBEN.includes(s.to) && !HAUPT_PFADE.includes(s.to))
   const gruppen = neben.length ? [{ titel: 'Mehr', seiten: neben }] : []
@@ -92,11 +96,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <Link to="/" className="n-marke"><i>S&amp;L</i>Sow &amp; Loynab</Link>
         <button className="n-seite-neu" onClick={neu}><Plus size={17} strokeWidth={2.4} />Neu</button>
         {RAEUME.map((r) => (
-          <div key={r.key} className={`n-seite-raum ${raum?.key === r.key ? 'on' : ''}`}>
-            <NavLink to={r.reiter[0].to} end={r.reiter[0].end} className={() => `n-seite-link ${raum?.key === r.key ? 'on' : ''}`}>
+          <div key={r.key} className={`n-seite-raum ${raumSeite?.key === r.key ? 'on' : ''}`}>
+            <NavLink to={r.reiter[0].to} end={r.reiter[0].end} className={() => `n-seite-link ${raumSeite?.key === r.key ? 'on' : ''}`}>
               <r.icon strokeWidth={2} />{r.label}
             </NavLink>
-            {raum?.key === r.key && r.reiter.length > 1 && (
+            {raumSeite?.key === r.key && r.reiter.length > 1 && (
               <div className="n-seite-unter">
                 {r.reiter.map((x) => <NavLink key={x.to} to={x.to} end={x.end} className={({ isActive }) => (isActive ? 'on' : '')}>{x.label}</NavLink>)}
               </div>
