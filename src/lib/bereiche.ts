@@ -51,6 +51,7 @@ export const BEREICHE: Bereich[] = [
       { to: '/upload', label: 'Upload-Kalender', was: 'Monat auf einen Blick: grün = alles gepostet oder bei Metricool eingeplant, rot = da fehlt noch was', suche: ['upload', 'metricool', 'eingeplant', 'grün', 'rot', 'monat'] },
       { to: '/kalender', label: 'Kalender', was: 'Gemeinsamer Kalender: Fassie, Lion, Agentur — wer wann frei ist', suche: ['termine', 'woche', 'drehtag'] },
       { to: '/aufgaben', label: 'Aufgaben', was: 'Offene To-dos, Erinnerungen und wer was macht', suche: ['todo', 'erinnerung', 'tasks'] },
+      { to: '/zentrale', label: 'Zentrale', was: 'Was du per Knopf am iPhone gesagt hast – und was daraufhin erledigt wurde', suche: ['zentrale', 'sprache', 'knopf', 'action', 'kurzbefehl', 'verlauf', 'sprachnachricht'] },
       { to: '/tv', label: 'Fernseher', was: 'Die Wand-Ansicht: Heute, Produktion, Woche und Zahlen im Wechsel – ohne Menü', suche: ['tv', 'fernseher', 'wand', 'leitstand', 'monitor'] },
       { to: '/chat', label: 'Chat', was: 'Team-Chat mit Lion und Claude, Aufgaben direkt zuweisen', suche: ['nachrichten', 'anstupsen', 'claude'], archiv: true },
     ] },

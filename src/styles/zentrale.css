@@ -1,0 +1,21 @@
+/* Verlauf der Sprach-Zentrale (/zentrale) */
+.zt { max-width: 720px; }
+.zt .h-gruss { margin-bottom: 4px; }
+.zt-unter { margin: 0 4px 18px; color: var(--text-muted); font-size: 15px; }
+.zt-leer { margin: 24px 4px; color: var(--text-muted); }
+.zt-karte { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px 16px; margin-bottom: 12px; scroll-margin: 90px; }
+.zt-karte.ziel { border-color: var(--glut); box-shadow: 0 0 0 3px var(--glut-soft); }
+.zt-karte.kaputt { border-color: var(--rot); }
+.zt-karte header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.zt-wann { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.zt-status { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.zt-status.gruen { color: var(--gruen); }
+.zt-status.rot { color: var(--rot); }
+.zt-status.laeuft { color: var(--text-muted); }
+.zt-dreh { animation: zt-dreh 1s linear infinite; }
+@keyframes zt-dreh { to { transform: rotate(360deg); } }
+.zt-gesagt { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: var(--text-muted); overflow-wrap: anywhere; }
+.zt-gesagt svg { vertical-align: -2px; margin-right: 2px; }
+.zt-getan { margin: 0; font-size: 17px; line-height: 1.45; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.zt-getan.warte { color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .zt-dreh { animation: none; } }

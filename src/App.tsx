@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import ClientPage from './pages/ClientPage'
 import Leads from './pages/Leads'
 import Termine from './pages/Termine'
+import Zentrale from './pages/Zentrale'
 import Produktion from './pages/Produktion'
 import Tasks from './pages/Tasks'
 import Calendar from './pages/Calendar'
@@ -99,6 +100,7 @@ export default function App() {
         <Route path="/client/:id" element={<ClientPage />} />
         <Route path="/leads" element={<Leads />} />
         <Route path="/termine" element={<Termine />} />
+        <Route path="/zentrale" element={<Zentrale />} />
         <Route path="/aufgaben" element={<Tasks />} />
         <Route path="/plan" element={<Posting />} />
         <Route path="/upload" element={<Upload />} />
