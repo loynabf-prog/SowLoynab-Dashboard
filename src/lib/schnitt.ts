@@ -17,6 +17,43 @@ export interface Kommentar {
   aenderung_id: string | null
   member_id: string | null
   created_at: string
+  allgemein?: boolean
+  standbild?: string | null
+  audio_pfad?: string | null
+  transkript_status?: 'wartet' | 'laeuft' | 'fertig' | 'fehler' | null
+  vorschau_version?: number | null
+}
+
+/** Stand eines Videos im Schnitt (Anzeige unter /schnitt). Quelle: produktion_stufe + Mac-Dienst (0092). */
+export interface SchnittStand {
+  produktion_stufe: string | null
+  status: string
+  schnitt_in_arbeit?: boolean | null
+  vorschau_version?: number | null
+  vorschau_pfad?: string | null
+}
+export type SchnittLage = 'korrektur' | 'in_arbeit' | 'vorschau' | 'fertig' | 'eingeplant' | 'offen'
+
+export function schnittLage(v: SchnittStand): SchnittLage {
+  if (v.status === 'planned' || v.status === 'posted') return 'eingeplant'
+  if (v.produktion_stufe === 'fertig' || v.status === 'ready') return 'fertig'
+  if (v.produktion_stufe === 'feinschliff') return 'korrektur'
+  if (v.schnitt_in_arbeit) return 'in_arbeit'
+  if (v.produktion_stufe === 'pruefung' || v.vorschau_pfad) return 'vorschau'
+  if (v.produktion_stufe === 'roh') return 'in_arbeit'
+  return 'offen'
+}
+
+export function schnittLageText(v: SchnittStand): string {
+  const nr = v.vorschau_version ? ` v${v.vorschau_version}` : ''
+  switch (schnittLage(v)) {
+    case 'korrektur': return 'Korrektur läuft'
+    case 'in_arbeit': return v.vorschau_version ? `Wird geschnitten · v${v.vorschau_version} da` : 'Wird geschnitten'
+    case 'vorschau': return `Vorschau${nr} da`
+    case 'fertig': return 'Freigegeben'
+    case 'eingeplant': return 'Eingeplant'
+    default: return 'Noch kein Schnitt'
+  }
 }
 
 export const FPS = 30
@@ -46,23 +83,21 @@ export function deadlineText(datum: string | null, heute: string): string {
   return new Date(datum + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
 }
 
-/** Der Bestellzettel fuer Claude: jede Anmerkung mit Sekunde (und Stelle im Bild). */
+/** Der Bestellzettel fuer den Schnitt-Chat: "bei 0:07 – …", am Ende "allgemein – …". */
 export function korrekturText(titel: string, kunde: string, datei: string | null, liste: Kommentar[]): string {
-  const zeilen = [...liste]
-    .sort((a, b) => a.sekunde - b.sekunde)
-    .map((k) => {
-      const wann = k.bis_sekunde != null ? `${zeit(k.sekunde)}–${zeit(k.bis_sekunde)}` : `ca. ${zeit(k.sekunde)}`
-      const wo = k.x != null && k.y != null ? ` [zeigt ungefähr auf: ${Math.round(k.x * 100)} % von links, ${Math.round(k.y * 100)} % von oben]` : ''
-      return `• ${wann}${wo}: ${k.text.trim()}`
-    })
+  const mitZeit = liste.filter((k) => !k.allgemein).sort((a, b) => a.sekunde - b.sekunde)
+  const allgemein = liste.filter((k) => k.allgemein)
+  const zeilen = mitZeit.map((k) => {
+    const wann = k.bis_sekunde != null ? `${zeit(k.sekunde)}–${zeit(k.bis_sekunde)}` : zeit(k.sekunde)
+    const wo = k.x != null && k.y != null ? ` [zeigt ungefähr auf: ${Math.round(k.x * 100)} % von links, ${Math.round(k.y * 100)} % von oben]` : ''
+    return `• bei ${wann} – ${k.text.trim()}${wo}`
+  })
   return [
     `Korrekturen ${kunde} – ${titel}`,
     datei ? `Vorschau: ${datei}` : null,
-    'Die Zeiten sind die Stellen, an denen ich beim Anschauen pausiert habe – ungefähr, nicht framegenau.',
-    'Gemeint ist immer die Szene bzw. der Satz rund um diese Stelle (ein paar Sekunden davor und danach).',
-    'Bezieht sich eine Anmerkung offensichtlich auf eine ganze Szene oder Person (z. B. „Marvin zu laut“), gilt sie für die ganze Szene.',
     '',
     ...zeilen,
+    ...allgemein.map((k) => `• allgemein – ${k.text.trim()}`),
   ].filter((z) => z !== null).join('\n')
 }
 

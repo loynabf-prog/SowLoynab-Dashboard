@@ -4,6 +4,8 @@
 import { useParams } from 'react-router-dom'
 import Fernseher, { type TvDemo } from '../pages/Fernseher'
 import Produktion from '../pages/Produktion'
+import SchnittRaum from '../pages/SchnittRaum'
+import { baueSchnittDemo } from './schnittDemo'
 import TerminModal from '../components/TerminModal'
 import Tagesplan from '../components/Tagesplan'
 import Wochenplan from '../components/Wochenplan'
@@ -68,8 +70,11 @@ const demo: TvDemo = {
   erledigt: [{ key: 'x1', text: 'Gepostet: Vorfahrt am Kreisel', unter: 'Fahrschule Beispiel', wann: '09:12' }],
 }
 
+const schnittDemo = baueSchnittDemo()
+
 export default function Vorschau() {
   const { was } = useParams()
+  if (was === 'schnitt') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittRaum daten={schnittDemo} demoId="demo" /></div>
   if (was === 'tv') return <Fernseher demo={demo} />
   if (was === 'kalender') {
     // naechster Montag als gewaehlter Tag -- so sieht man eine kommende Woche mit "beide frei"

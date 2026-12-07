@@ -1,0 +1,118 @@
+// Datenzugriff des Korrektur-Players (07.12.2026). Eine Schnittstelle, zwei Quellen:
+// supabaseDaten (echt) und eine Demo in src/vorschau (lokal ohne Login testen).
+
+import { supabase } from './supabase'
+import type { Kommentar } from './schnitt'
+
+export interface SVideo {
+  id: string
+  title: string | null
+  client_id: string
+  status: string
+  produktion_stufe: string | null
+  scheduled_date: string | null
+  dropbox_pfad: string | null
+  archiv_pfad: string | null
+  video_url: string | null
+  vorschau_pfad: string | null
+  vorschau_version: number | null
+  vorschau_datei: string | null
+  schnitt_in_arbeit: boolean | null
+  chat_session: string | null
+  clients: { name: string } | null
+}
+
+export interface SAuftrag {
+  id: string
+  status: string
+  chat_status: string | null
+  chat_weg: string | null
+  notiz: string | null
+  created_at: string
+}
+
+export type NeueKorrektur = Pick<Kommentar, 'video_id' | 'datei' | 'sekunde' | 'bis_sekunde' | 'x' | 'y' | 'text' | 'member_id'> &
+  Required<Pick<Kommentar, 'allgemein' | 'standbild' | 'audio_pfad' | 'transkript_status' | 'vorschau_version'>>
+
+export interface SchnittDaten {
+  ladeVideo(id: string): Promise<SVideo | null>
+  vorschauLink(pfad: string): Promise<string | null>
+  ladeKommentare(videoId: string): Promise<Kommentar[]>
+  ladeAuftrag(videoId: string): Promise<SAuftrag | null>
+  /** Live-Aenderungen; gibt die Abmelde-Funktion zurueck. */
+  abonnieren(videoId: string, bei: { kommentare: () => void; auftrag: () => void; video: () => void }): () => void
+  sprachUpload(videoId: string, blob: Blob, endung: string): Promise<string>
+  neueKorrektur(k: NeueKorrektur): Promise<void>
+  aendereText(id: string, text: string): Promise<void>
+  loesche(k: Kommentar): Promise<void>
+  abschicken(v: SVideo, zettel: string, kommentarIds: string[]): Promise<SAuftrag>
+  freigeben(v: SVideo, memberId: string | null): Promise<void>
+}
+
+const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, schnitt_in_arbeit, chat_session, clients(name)'
+const AUFTRAG_FELDER = 'id, status, chat_status, chat_weg, notiz, created_at'
+
+export const zahlen = (k: Kommentar): Kommentar => ({ ...k, sekunde: Number(k.sekunde), bis_sekunde: k.bis_sekunde == null ? null : Number(k.bis_sekunde) })
+
+function pruefe<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message)
+  return r.data
+}
+
+export const supabaseDaten: SchnittDaten = {
+  async ladeVideo(id) {
+    const { data } = await supabase.from('videos').select(VIDEO_FELDER).eq('id', id).maybeSingle()
+    return (data as unknown as SVideo) ?? null
+  },
+  async vorschauLink(pfad) {
+    const { data, error } = await supabase.storage.from('schnitt-vorschau').createSignedUrl(pfad, 6 * 3600)
+    if (error) console.warn('Vorschau aus Speicher:', error.message)
+    return data?.signedUrl ?? null
+  },
+  async ladeKommentare(videoId) {
+    const { data } = await supabase.from('video_kommentare').select('*').eq('video_id', videoId).order('sekunde')
+    return ((data ?? []) as Kommentar[]).map(zahlen)
+  },
+  async ladeAuftrag(videoId) {
+    const { data } = await supabase.from('video_aenderungen').select(AUFTRAG_FELDER)
+      .eq('video_id', videoId).eq('ziel', 'schnitt-chat').is('deleted_at', null).order('created_at', { ascending: false }).limit(1)
+    return ((data ?? [])[0] as SAuftrag) ?? null
+  },
+  abonnieren(videoId, bei) {
+    const ch = supabase.channel(`schnitt-${videoId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'video_kommentare', filter: `video_id=eq.${videoId}` }, bei.kommentare)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'video_aenderungen', filter: `video_id=eq.${videoId}` }, bei.auftrag)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'videos', filter: `id=eq.${videoId}` }, bei.video)
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  },
+  async sprachUpload(videoId, blob, endung) {
+    const pfad = `${videoId}/${crypto.randomUUID()}.${endung}`
+    pruefe(await supabase.storage.from('schnitt-sprache').upload(pfad, blob, { contentType: blob.type || 'audio/mp4' }))
+    return pfad
+  },
+  async neueKorrektur(k) {
+    pruefe(await supabase.from('video_kommentare').insert(k))
+  },
+  async aendereText(id, text) {
+    pruefe(await supabase.from('video_kommentare').update({ text }).eq('id', id))
+  },
+  async loesche(k) {
+    pruefe(await supabase.from('video_kommentare').delete().eq('id', k.id))
+    if (k.audio_pfad) await supabase.storage.from('schnitt-sprache').remove([k.audio_pfad])
+  },
+  async abschicken(v, zettel, kommentarIds) {
+    const a = pruefe(await supabase.from('video_aenderungen').insert({
+      video_id: v.id, client_id: v.client_id, art: 'aenderung', status: 'uebergeben',
+      ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: zettel,
+    }).select(AUFTRAG_FELDER).single()) as SAuftrag
+    pruefe(await supabase.from('video_kommentare').update({ aenderung_id: a.id }).in('id', kommentarIds))
+    pruefe(await supabase.from('videos').update({ produktion_stufe: 'feinschliff' }).eq('id', v.id))
+    return a
+  },
+  async freigeben(v, memberId) {
+    pruefe(await supabase.from('videos').update({
+      produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
+    }).eq('id', v.id))
+  },
+}

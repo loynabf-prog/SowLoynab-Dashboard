@@ -1,66 +1,192 @@
-// Schnitt-Raum: Korrektur-Player (17.11.2026).
+// Schnitt-Raum: Korrektur-Player (17.11.2026, ausgebaut 07.12.2026).
 // ---------------------------------------------------------------------------
-// Fassie: "Video pausieren, in dem Moment einen Text schreiben -- und du
-// weisst genau, welche Sekunde gemeint ist."
-//   - Vorschau aus dem Dropbox-Ordner des Videos (Versionen waehlbar)
-//   - Schreiben pausiert das Video und merkt die Sekunde (auf 1/100)
+// Fassie: abspielen, anhalten, an der Stelle Korrektur einsprechen oder tippen,
+// weiterschauen. Am Ende Allgemeines (Ton, Musik, Tempo). "Korrektur abschicken"
+// buendelt alles ("bei 0:07 – …, allgemein – …") und der Mac-Dienst gibt es
+// dem Schnitt-Chat, der das Video geschnitten hat. Neue Vorschau kommt von selbst.
+//   - Vorschau: 720p aus dem CRM-Speicher (Mac-Dienst), sonst Dropbox
+//   - Sprache -> Whisper auf dem Mac (Text erscheint nach ein paar Sekunden)
+//   - Mini-Standbild je Korrektur, Tipp auf eine Korrektur springt hin
 //   - Bei Pause aufs Bild tippen = Stelle markieren ("hier")
-//   - Bereich von-bis, Bild fuer Bild vor/zurueck, halbe Geschwindigkeit
-//   - Marker auf der Zeitleiste, Tipp auf eine Anmerkung springt hin
-//   - "An Claude" buendelt alle offenen Anmerkungen zu einem Auftrag
-//     (video_aenderungen) und oeffnet den Chat des Videos
-//   - "Freigeben" schliesst die Runde
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, Check, Crosshair, MessageCircle, Pause, Play, Send, SkipBack, SkipForward, Trash2, X, BadgeCheck,
+  ArrowLeft, BadgeCheck, Check, Crosshair, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, X,
 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
 import { dropbox, type Eintrag } from '../lib/medien'
-import { chatLink, chatAuftrag } from '../lib/backstube'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
-import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, type Kommentar } from '../lib/schnitt'
+import { aufnahmeMoeglich, starteAufnahme, standbild, type Aufnahme } from '../lib/aufnahme'
+import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, type Kommentar } from '../lib/schnitt'
+import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
-interface Video {
-  id: string
-  title: string | null
-  client_id: string
-  status: string
-  produktion_stufe: string | null
-  scheduled_date: string | null
-  dropbox_pfad: string | null
-  archiv_pfad: string | null
-  video_url: string | null
-  chat_url: string | null
-  clients: { name: string } | null
+/** Textfeld + Mikro. Speichern liefert Text und/oder Aufnahme. */
+function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
+  platzhalter: string
+  onStart?: () => void
+  onSpeichern: (text: string, audio: { blob: Blob; endung: string } | null) => Promise<boolean>
+  busy: boolean
+  autoFokus?: React.MutableRefObject<HTMLTextAreaElement | null>
+  kopf?: React.ReactNode
+}) {
+  const [text, setText] = useState('')
+  const [aufnahme, setAufnahme] = useState<Aufnahme | null>(null)
+  const [sek, setSek] = useState(0)
+  const [fehler, setFehler] = useState('')
+  const eigen = useRef<HTMLTextAreaElement | null>(null)
+  const feld = autoFokus ?? eigen
+
+  useEffect(() => {
+    if (!aufnahme) return
+    const t0 = Date.now()
+    const iv = setInterval(() => setSek((Date.now() - t0) / 1000), 200)
+    return () => clearInterval(iv)
+  }, [aufnahme])
+  useEffect(() => () => { aufnahme?.abbrechen() }, [aufnahme])
+
+  async function mikro() {
+    setFehler('')
+    if (aufnahme) {
+      const a = aufnahme
+      setAufnahme(null)
+      const r = await a.stopp()
+      if (r.sekunden < 0.6 || r.blob.size < 1500) { setFehler('Zu kurz – Mikro antippen, sprechen, nochmal antippen.'); return }
+      if (await onSpeichern(text, { blob: r.blob, endung: r.endung })) setText('')
+      return
+    }
+    onStart?.()
+    try {
+      setSek(0)
+      setAufnahme(await starteAufnahme())
+    } catch {
+      setFehler('Mikrofon nicht erlaubt – in den Einstellungen freigeben oder tippen.')
+    }
+  }
+  async function speichern() {
+    if (!text.trim()) return
+    if (await onSpeichern(text, null)) { setText(''); feld.current?.blur() }
+  }
+
+  return (
+    <div className="sr-eingabe">
+      {kopf}
+      {aufnahme ? (
+        <button className="sr-aufnahme" onClick={mikro}>
+          <span className="sr-punkt" /> Aufnahme {zeit(sek)} – antippen zum Speichern
+        </button>
+      ) : (
+        <textarea
+          ref={feld}
+          className="input"
+          rows={2}
+          placeholder={platzhalter}
+          value={text}
+          enterKeyHint="send"
+          onFocus={onStart}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); speichern() }
+            if (e.key === 'Escape') (e.target as HTMLElement).blur()
+          }}
+        />
+      )}
+      <div className="sr-eingabe-fuss">
+        {fehler && <span className="sr-hinweis">{fehler}</span>}
+        {aufnahme && <button className="btn btn-sm" onClick={() => { aufnahme.abbrechen(); setAufnahme(null) }}><X size={14} />Verwerfen</button>}
+        {aufnahmeMoeglich() && (
+          <button className={`sr-mikro ${aufnahme ? 'an' : ''}`} onClick={mikro} disabled={busy} aria-label={aufnahme ? 'Aufnahme beenden' : 'Einsprechen'}>
+            {aufnahme ? <Square size={18} fill="currentColor" /> : <Mic size={20} />}
+          </button>
+        )}
+        {!aufnahme && <button className="btn btn-sm btn-primary" onClick={speichern} disabled={!text.trim() || busy}><Send size={14} />Merken</button>}
+      </div>
+    </div>
+  )
 }
 
-export default function SchnittRaum() {
-  const { id } = useParams<{ id: string }>()
+const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoeschen, onAendern }: {
+  k: Kommentar
+  jetzt: boolean
+  onSpringe: (k: Kommentar) => void
+  onLoeschen: (k: Kommentar) => void
+  onAendern: (k: Kommentar, text: string) => void
+}) {
+  const [bearbeiten, setBearbeiten] = useState(false)
+  const [text, setText] = useState(k.text)
+  useEffect(() => { if (!bearbeiten) setText(k.text) }, [k.text, bearbeiten])
+  const umschreiben = k.transkript_status === 'wartet' || k.transkript_status === 'laeuft'
+  const fertig = () => { setBearbeiten(false); if (text.trim() && text.trim() !== k.text) onAendern(k, text.trim()) }
+  return (
+    <div className={`sr-k ${jetzt ? 'jetzt' : ''} ${k.erledigt ? 'erledigt' : ''}`}>
+      <button className="sr-k-bild" onClick={() => onSpringe(k)} aria-label={`Zu ${zeit(k.sekunde)} springen`}>
+        {k.standbild?.startsWith('data:image/') ? <img src={k.standbild} alt="" /> : null}
+        <span>{k.allgemein ? 'allg.' : <>{zeit(k.sekunde)}{k.bis_sekunde != null && `–${zeit(k.bis_sekunde)}`}</>}</span>
+      </button>
+      <div className="sr-k-text">
+        {bearbeiten ? (
+          <textarea className="input" rows={3} autoFocus value={text} onChange={(e) => setText(e.target.value)} onBlur={fertig}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fertig() } }} />
+        ) : (
+          <span onClick={() => !umschreiben && setBearbeiten(true)}>
+            {k.text || (umschreiben ? '' : '—')}
+            {umschreiben && <em className="sr-umschreiben"><Loader2 size={13} className="dreht" /> Sprache wird umgeschrieben …</em>}
+          </span>
+        )}
+        <small>
+          {k.x != null && <><Crosshair size={11} /> Stelle markiert · </>}
+          {k.audio_pfad && <><Mic size={11} /> gesprochen · </>}
+          {k.erledigt ? 'erledigt' : k.aenderung_id ? 'abgeschickt' : 'neu'}
+          {k.vorschau_version ? ` · v${k.vorschau_version}` : ''}
+        </small>
+      </div>
+      {!k.erledigt && !bearbeiten && !umschreiben && <button className="sr-k-weg" onClick={() => setBearbeiten(true)} title="Bearbeiten"><Pencil size={14} /></button>}
+      {!k.erledigt && <button className="sr-k-weg" onClick={() => onLoeschen(k)} title="Löschen"><Trash2 size={14} /></button>}
+    </div>
+  )
+})
+
+function auftragText(a: Auftrag | null, stufe: string | null): { text: string; art: 'laeuft' | 'fehler' | 'info' } | null {
+  if (!a || a.status !== 'uebergeben') return null
+  switch (a.chat_status) {
+    case 'wartet': return { text: 'Korrektur ist raus – der Mac gibt sie gleich an den Schnitt-Chat …', art: 'laeuft' }
+    case 'laeuft':
+    case 'gesendet': return { text: `Korrektur läuft – Claude schneidet${a.chat_weg?.startsWith('neuer Chat') ? ' (neuer Chat mit den Notizen)' : ''}. Neue Vorschau kommt von selbst.`, art: 'laeuft' }
+    case 'fertig': return { text: stufe === 'feinschliff' ? 'Claude ist fertig – die neue Vorschau wird gerade hochgeladen …' : 'Claude ist fertig.', art: 'info' }
+    case 'fehler': return { text: `Korrektur hängt: ${a.notiz ?? 'unbekannter Fehler'}`, art: 'fehler' }
+    case 'trocken': return { text: 'Testlauf – nicht an den Chat geschickt.', art: 'info' }
+    default: return null
+  }
+}
+
+export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; demoId?: string } = {}) {
+  const { id: paramId } = useParams<{ id: string }>()
+  const id = demoId ?? paramId
   const navigate = useNavigate()
   const { memberId } = useIdentity()
   const ref = useRef<HTMLVideoElement>(null)
-  const eingabe = useRef<HTMLTextAreaElement>(null)
+  const textFeld = useRef<HTMLTextAreaElement | null>(null)
 
   const [video, setVideo] = useState<Video | null>(null)
   const [dateien, setDateien] = useState<Eintrag[]>([])
   const [datei, setDatei] = useState<string | null>(null)
   const [src, setSrc] = useState<string | null>(null)
+  const [ausSpeicher, setAusSpeicher] = useState(false)
+  const [geladenVersion, setGeladenVersion] = useState<number | null>(null)
   const [laedt, setLaedt] = useState(true)
   const [fehler, setFehler] = useState('')
   const [kommentare, setKommentare] = useState<Kommentar[]>([])
+  const [auftrag, setAuftrag] = useState<Auftrag | null>(null)
 
   const [t, setT] = useState(0)
   const [dauer, setDauer] = useState(0)
   const [spielt, setSpielt] = useState(false)
   const [tempo, setTempo] = useState(1)
+  const [puffert, setPuffert] = useState(false)
 
-  const [text, setText] = useState('')
-  const [ab, setAb] = useState<number | null>(null)      // Sekunde der Anmerkung (beim Pausieren gemerkt)
-  const [bis, setBis] = useState<number | null>(null)    // optionales Bereichsende
+  const [ab, setAb] = useState<number | null>(null)      // Stelle der Korrektur (beim Anhalten gemerkt)
+  const [bis, setBis] = useState<number | null>(null)
   const [punkt, setPunkt] = useState<{ x: number; y: number } | null>(null)
   const [zeigeErledigt, setZeigeErledigt] = useState(false)
   const [hinweis, setHinweis] = useState('')
@@ -68,155 +194,186 @@ export default function SchnittRaum() {
   const tag = heuteIso()
 
   // ---------- Laden
-  useEffect(() => {
-    if (!id) return
-    ;(async () => {
-      const { data, error } = await supabase.from('videos')
-        .select('id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, chat_url, clients(name)')
-        .eq('id', id).maybeSingle()
-      if (error || !data) { setFehler('Video nicht gefunden.'); setLaedt(false); return }
-      const v = data as unknown as Video
-      setVideo(v)
-      const ordner = [v.dropbox_pfad, v.archiv_pfad].filter(Boolean) as string[]
-      const liste = ordner.length ? await vorschauDateien(ordner) : []
-      setDateien(liste)
-      if (liste[0]) setDatei(liste[0].pfad)
-      else if (v.video_url) setSrc(v.video_url)
-      else setFehler('Noch keine Vorschau im Video-Ordner.')
-      setLaedt(false)
-    })()
-  }, [id])
+  const ladeVideo = useCallback(async () => {
+    if (!id) return null
+    return daten.ladeVideo(id)
+  }, [id, daten])
+
+  const ladeQuelle = useCallback(async (v: Video) => {
+    setSrc(null)
+    setFehler('')
+    if (v.vorschau_pfad) {
+      const link = await daten.vorschauLink(v.vorschau_pfad)
+      if (link) { setAusSpeicher(true); setGeladenVersion(v.vorschau_version); setSrc(link); return }
+    }
+    setAusSpeicher(false)
+    const ordner = [v.dropbox_pfad, v.archiv_pfad].filter(Boolean) as string[]
+    const liste = ordner.length ? await vorschauDateien(ordner) : []
+    setDateien(liste)
+    if (liste[0]) setDatei(liste[0].pfad)
+    else if (v.video_url) setSrc(v.video_url)
+    else setFehler(v.schnitt_in_arbeit ? 'Wird gerade geschnitten – die Vorschau kommt von selbst.' : 'Noch keine Vorschau.')
+  }, [daten])
 
   useEffect(() => {
-    if (!datei) return
-    setSrc(null)
+    ;(async () => {
+      const v = await ladeVideo()
+      if (!v) { setFehler('Video nicht gefunden.'); setLaedt(false); return }
+      setVideo(v)
+      await ladeQuelle(v)
+      setLaedt(false)
+    })()
+  }, [ladeVideo, ladeQuelle])
+
+  useEffect(() => {
+    if (!datei || ausSpeicher) return
     dropbox.link(datei).then(setSrc).catch((e) => setFehler(`Vorschau nicht ladbar: ${(e as Error).message}`))
-  }, [datei])
+  }, [datei, ausSpeicher])
 
   const ladeKommentare = useCallback(async () => {
     if (!id) return
-    const { data } = await supabase.from('video_kommentare').select('*').eq('video_id', id).order('sekunde')
-    setKommentare(((data ?? []) as Kommentar[]).map((k) => ({ ...k, sekunde: Number(k.sekunde), bis_sekunde: k.bis_sekunde == null ? null : Number(k.bis_sekunde) })))
-  }, [id])
+    setKommentare(await daten.ladeKommentare(id))
+  }, [id, daten])
+  const ladeAuftrag = useCallback(async () => {
+    if (!id) return
+    setAuftrag(await daten.ladeAuftrag(id))
+  }, [id, daten])
+
+  // Live: Korrekturen (Whisper-Text), Auftrag, neue Vorschau
   useEffect(() => {
+    if (!id) return
     ladeKommentare()
-    const ch = supabase.channel(`schnitt-${id}-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'video_kommentare', filter: `video_id=eq.${id}` }, () => ladeKommentare())
-      .subscribe()
-    return () => { supabase.removeChannel(ch) }
-  }, [id, ladeKommentare])
+    ladeAuftrag()
+    const ab = daten.abonnieren(id, {
+      kommentare: () => { ladeKommentare() },
+      auftrag: () => { ladeAuftrag() },
+      video: () => { ladeVideo().then((v) => v && setVideo(v)) },
+    })
+    // Rueckfall, falls Realtime am Handy einschlaeft
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') { ladeKommentare(); ladeAuftrag(); ladeVideo().then((v) => v && setVideo(v)) } }, 20_000)
+    return () => { ab(); clearInterval(iv) }
+  }, [id, daten, ladeKommentare, ladeAuftrag, ladeVideo])
+
+  const neueVersion = video?.vorschau_pfad && ausSpeicher && geladenVersion != null && (video.vorschau_version ?? 0) !== geladenVersion
+  const ersteVorschau = video?.vorschau_pfad && !ausSpeicher && !src
+
+  useEffect(() => { if (ersteVorschau && video) ladeQuelle(video) }, [ersteVorschau, video, ladeQuelle])
 
   // ---------- Player
   const pause = () => { ref.current?.pause() }
-  const umschalten = () => { const el = ref.current; if (!el) return; el.paused ? el.play() : el.pause() }
-  const springe = (s: number) => { const el = ref.current; if (!el) return; el.currentTime = Math.min(Math.max(0, s), el.duration || s) }
+  const umschalten = () => { const el = ref.current; if (!el) return; el.paused ? el.play().catch(() => {}) : el.pause() }
+  const springe = useCallback((s: number) => { const el = ref.current; if (!el) return; el.currentTime = Math.min(Math.max(0, s), el.duration || s); setT(el.currentTime) }, [])
   useEffect(() => { if (ref.current) ref.current.playbackRate = tempo }, [tempo, src])
 
-  // Schreiben beginnt -> pausieren und Sekunde merken
-  function schreibStart() {
+  /** Anhalten und Stelle merken (beim Antippen von Textfeld oder Mikro). */
+  function merkeStelle() {
     pause()
     if (ab == null) setAb(ref.current?.currentTime ?? t)
   }
   function bildTipp(e: React.MouseEvent<HTMLDivElement>) {
     const el = ref.current
     if (!el) return
-    if (!el.paused) { el.pause(); return }
+    if (!el.paused) { el.pause(); setAb(el.currentTime); return }
     const r = e.currentTarget.getBoundingClientRect()
     setPunkt({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
     if (ab == null) setAb(el.currentTime)
-    eingabe.current?.focus()
   }
   function bereich() {
     const jetzt = ref.current?.currentTime ?? t
-    if (ab == null) { setAb(jetzt); setHinweis('Start gesetzt – spiel bis zum Ende und tipp nochmal'); return }
-    if (bis == null && jetzt > ab + 0.05) { setBis(jetzt); pause(); setHinweis(''); eingabe.current?.focus(); return }
+    if (ab == null) { setAb(jetzt); setHinweis('Start gesetzt – bis zum Ende abspielen und nochmal tippen'); ref.current?.play().catch(() => {}); return }
+    if (bis == null && jetzt > ab + 0.05) { setBis(jetzt); pause(); setHinweis(''); return }
     setBis(null)
   }
-  function verwerfen() { setText(''); setAb(null); setBis(null); setPunkt(null); setHinweis('') }
+  function zuruecksetzen() { setAb(null); setBis(null); setPunkt(null); setHinweis('') }
 
-  async function speichern() {
-    if (!id || !text.trim()) return
-    const sek = ab ?? ref.current?.currentTime ?? t
+  async function speichere(text: string, audio: { blob: Blob; endung: string } | null, allgemein: boolean): Promise<boolean> {
+    if (!id || (!text.trim() && !audio)) return false
     setBusy(true)
-    const { error } = await supabase.from('video_kommentare').insert({
-      video_id: id, datei, sekunde: Number(sek.toFixed(2)), bis_sekunde: bis != null ? Number(bis.toFixed(2)) : null,
-      x: punkt?.x ?? null, y: punkt?.y ?? null, text: text.trim(), member_id: memberId,
-    })
+    setHinweis('')
+    const sek = allgemein ? 0 : (ab ?? ref.current?.currentTime ?? t)
+    let audio_pfad: string | null = null
+    if (audio) {
+      try { audio_pfad = await daten.sprachUpload(id, audio.blob, audio.endung) } catch (e) { setBusy(false); setHinweis('Aufnahme nicht gespeichert: ' + (e as Error).message); return false }
+    }
+    const bild = allgemein ? null : standbild(ref.current)
+    const error = await daten.neueKorrektur({
+      video_id: id, datei: ausSpeicher ? video?.vorschau_datei ?? null : datei, vorschau_version: ausSpeicher ? geladenVersion : null,
+      sekunde: Number(sek.toFixed(2)), bis_sekunde: !allgemein && bis != null ? Number(bis.toFixed(2)) : null,
+      x: allgemein ? null : punkt?.x ?? null, y: allgemein ? null : punkt?.y ?? null,
+      text: text.trim(), allgemein, standbild: bild, audio_pfad, transkript_status: audio ? 'wartet' : null, member_id: memberId,
+    }).then(() => null, (e: Error) => e)
     setBusy(false)
-    if (error) { setHinweis(error.message); return }
-    verwerfen()
+    if (error) { setHinweis(error.message); return false }
     ladeKommentare()
-    eingabe.current?.blur()
-    // Stoppen, sagen, weiterschauen (Fassie 17.11.)
-    ref.current?.play().catch(() => {})
+    if (!allgemein) {
+      zuruecksetzen()
+      ref.current?.play().catch(() => {}) // anhalten, sagen, weiterschauen
+    }
+    return true
   }
 
-  async function erledigt(k: Kommentar) {
-    await supabase.from('video_kommentare').update({ erledigt: !k.erledigt, erledigt_am: k.erledigt ? null : new Date().toISOString() }).eq('id', k.id)
-    ladeKommentare()
-  }
-  async function loeschen(k: Kommentar) {
-    if (!confirm('Anmerkung löschen?')) return
-    await supabase.from('video_kommentare').delete().eq('id', k.id)
-    ladeKommentare()
-  }
+  const aendern = useCallback(async (k: Kommentar, text: string) => {
+    setKommentare((alt) => alt.map((x) => (x.id === k.id ? { ...x, text } : x)))
+    await daten.aendereText(k.id, text).catch((e: Error) => setHinweis(e.message))
+  }, [daten])
+  const loeschen = useCallback(async (k: Kommentar) => {
+    if (!confirm('Korrektur löschen?')) return
+    setKommentare((alt) => alt.filter((x) => x.id !== k.id))
+    await daten.loesche(k).catch((e: Error) => setHinweis(e.message))
+  }, [daten])
+  const springeZu = useCallback((k: Kommentar) => { pause(); if (!k.allgemein) springe(k.sekunde) }, [springe])
 
   const offen = useMemo(() => kommentare.filter((k) => !k.erledigt), [kommentare])
   const erledigte = useMemo(() => kommentare.filter((k) => k.erledigt), [kommentare])
-  const neuOffen = offen.filter((k) => !k.aenderung_id)
+  const neu = offen.filter((k) => !k.aenderung_id)
+  const mitZeit = offen.filter((k) => !k.allgemein)
+  const allgemeine = offen.filter((k) => k.allgemein)
+  const wartetAufText = neu.some((k) => k.transkript_status === 'wartet' || k.transkript_status === 'laeuft')
+  const jetztId = useMemo(() => {
+    let best: string | null = null
+    for (const k of mitZeit) if (Math.abs(k.sekunde - t) < 0.5) best = k.id
+    return best
+  }, [mitZeit, t])
 
-  async function anClaude() {
-    if (!video || !neuOffen.length) return
+  async function abschicken() {
+    if (!video || !neu.length) return
+    if (wartetAufText && !confirm('Eine Sprachnachricht wird noch umgeschrieben. Trotzdem jetzt abschicken?')) return
     setBusy(true)
     const kunde = video.clients?.name ?? 'Kunde'
-    const titel = video.title ?? 'Video'
-    const zettel = korrekturText(titel, kunde, datei, neuOffen)
-    const { data: auftrag, error } = await supabase.from('video_aenderungen').insert({
-      video_id: video.id, client_id: video.client_id, art: 'aenderung', status: 'offen',
-      wunsch: zettel, created_by: null,
-    }).select('id').single()
-    if (error) { setBusy(false); setHinweis(error.message); return }
-    await supabase.from('video_kommentare').update({ aenderung_id: (auftrag as { id: string }).id }).in('id', neuOffen.map((k) => k.id))
-    await supabase.from('videos').update({ produktion_stufe: 'feinschliff' }).eq('id', video.id)
+    const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, neu)
+    let a: Auftrag
+    try { a = await daten.abschicken(video, zettel, neu.map((k) => k.id)) } catch (e) { setBusy(false); setHinweis((e as Error).message); return }
     setVideo({ ...video, produktion_stufe: 'feinschliff' })
-    const nachricht = `${zettel}\n\n(Stehen auch in video_kommentare, video_id ${video.id}.) Bitte einarbeiten und neue Vorschau in den Video-Ordner legen.`
-    try { await navigator.clipboard.writeText(nachricht) } catch { /* egal */ }
-    const ziel = video.chat_url && /^https:\/\/claude\.ai\//.test(video.chat_url)
-      ? video.chat_url
-      : `https://claude.ai/new?q=${encodeURIComponent(chatAuftrag({ id: video.id, title: titel, clients: { id: video.client_id, name: kunde } }) + '\n\n' + nachricht)}`
+    setAuftrag(a)
     setBusy(false)
-    setHinweis(video.chat_url ? 'Korrekturen kopiert – im Chat einfügen' : 'Chat geöffnet')
     ladeKommentare()
-    window.open(ziel, '_blank', 'noopener')
   }
 
   async function freigeben() {
     if (!video) return
-    if (offen.length && !confirm(`Es sind noch ${offen.length} Anmerkungen offen. Trotzdem freigeben?`)) return
-    await supabase.from('videos').update({ produktion_stufe: 'fertig', freigegeben_am: new Date().toISOString(), freigegeben_von: memberId }).eq('id', video.id)
-    navigate('/schnitt')
+    if (neu.length && !confirm(`${neu.length} Korrekturen sind noch nicht abgeschickt. Trotzdem freigeben?`)) return
+    try { await daten.freigeben(video, memberId) } catch (e) { setHinweis((e as Error).message); return }
+    if (demoId) setVideo({ ...video, produktion_stufe: 'fertig' })
+    else navigate('/schnitt')
   }
 
   // ---------- Tastatur (Laptop)
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); speichern() }
-        if (e.key === 'Escape') { (e.target as HTMLElement).blur() }
-        return
-      }
+      const tagName = (e.target as HTMLElement)?.tagName
+      if (tagName === 'TEXTAREA' || tagName === 'INPUT') return
       if (e.key === ' ') { e.preventDefault(); umschalten() }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) - 3) }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) + 3) }
-      else if (e.key === 'c' || e.key === 'k') { e.preventDefault(); schreibStart(); eingabe.current?.focus() }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) - 2) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) + 2) }
+      else if (e.key === 'c' || e.key === 'k') { e.preventDefault(); merkeStelle(); textFeld.current?.focus() }
     }
     window.addEventListener('keydown', taste)
     return () => window.removeEventListener('keydown', taste)
   })
 
-  // Anmerkungen, deren Stelle gerade im Bild ist (+-0,6 s)
-  const sichtbarePunkte = offen.filter((k) => k.x != null && k.y != null && Math.abs(k.sekunde - t) < 0.6)
+  const sichtbarePunkte = mitZeit.filter((k) => k.x != null && k.y != null && Math.abs(k.sekunde - t) < 0.6)
   const markerZeit = ab ?? t
+  const status = auftragText(auftrag, video?.produktion_stufe ?? null)
 
   if (laedt) return <div className="sr-laedt">Lade Video …</div>
   if (!video) return <div className="sr-laedt">{fehler || 'Video nicht gefunden.'}</div>
@@ -228,16 +385,23 @@ export default function SchnittRaum() {
         <button className="sr-zurueck" onClick={() => navigate('/schnitt')} aria-label="Zurück"><ArrowLeft size={20} /></button>
         <div className="sr-titel">
           <strong>{video.title || 'Ohne Titel'}</strong>
-          <small>{video.clients?.name} · <span className={`sl-frist ${lage}`}>{deadlineText(video.scheduled_date, tag)}</span></small>
+          <small>
+            {video.clients?.name} · {schnittLageText(video)} · <span className={`sl-frist ${lage}`}>{deadlineText(video.scheduled_date, tag)}</span>
+          </small>
         </div>
-        <a className="sr-chat" href={chatLink({ id: video.id, title: video.title ?? 'Video', chat_url: video.chat_url, clients: { id: video.client_id, name: video.clients?.name ?? '' } })} target="_blank" rel="noopener" title="Chat zu diesem Video">
-          <MessageCircle size={18} />
-        </a>
+        {ausSpeicher && geladenVersion != null && <span className="sr-version-chip" title={video.vorschau_datei ?? ''}>v{geladenVersion}</span>}
       </div>
+
+      {status && <div className={`sr-status ${status.art}`}>{status.art === 'laeuft' && <Loader2 size={15} className="dreht" />}{status.text}</div>}
+      {neueVersion && (
+        <button className="sr-status neu" onClick={() => video && ladeQuelle(video)}>
+          <RefreshCw size={15} /> Neue Vorschau v{video.vorschau_version} ist da – jetzt laden
+        </button>
+      )}
 
       <div className="sr-buehne">
         <div className="sr-player-spalte">
-          {dateien.length > 1 && (
+          {!ausSpeicher && dateien.length > 1 && (
             <select className="input sr-version" value={datei ?? ''} onChange={(e) => setDatei(e.target.value)}>
               {dateien.map((d, i) => <option key={d.pfad} value={d.pfad}>{i === 0 ? 'Neueste: ' : ''}{d.name}</option>)}
             </select>
@@ -245,30 +409,39 @@ export default function SchnittRaum() {
           <div className="sr-player" onClick={bildTipp}>
             {src ? (
               <video
+                key={src}
                 ref={ref}
                 src={src}
+                crossOrigin={ausSpeicher ? 'anonymous' : undefined}
                 playsInline
                 preload="auto"
                 onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
                 onLoadedMetadata={(e) => setDauer(e.currentTarget.duration)}
-                onPlay={() => { setSpielt(true); if (!text.trim()) { setAb(null); setBis(null); setPunkt(null) } }}
+                onWaiting={() => setPuffert(true)}
+                onPlaying={() => setPuffert(false)}
+                onCanPlay={() => setPuffert(false)}
+                onPlay={() => { setSpielt(true); zuruecksetzen() }}
                 onPause={() => setSpielt(false)}
+                onError={() => setFehler('Vorschau lässt sich nicht abspielen.')}
               />
             ) : (
               <div className="sr-kein">{fehler || 'Vorschau wird geladen …'}</div>
             )}
+            {puffert && spielt && <div className="sr-puffer"><Loader2 size={28} className="dreht" /></div>}
+            {!spielt && src && !puffert && (
+              <button className="sr-gross-play" onClick={(e) => { e.stopPropagation(); umschalten() }} aria-label="Abspielen"><Play size={30} fill="currentColor" /></button>
+            )}
             {sichtbarePunkte.map((k) => <span key={k.id} className="sr-pin alt" style={{ left: `${k.x! * 100}%`, top: `${k.y! * 100}%` }} title={k.text} />)}
             {punkt && <span className="sr-pin neu" style={{ left: `${punkt.x * 100}%`, top: `${punkt.y * 100}%` }} />}
-            {!spielt && src && !text && <span className="sr-tipp-hinweis">Tipp aufs Bild = Stelle markieren</span>}
           </div>
 
           <div className="sr-zeitleiste">
             <span className="sr-zeit">{zeit(t)}</span>
             <div className="sr-leiste">
-              <input type="range" min={0} max={dauer || 0} step={0.1} value={t} onChange={(e) => { pause(); springe(Number(e.target.value)) }} aria-label="Zeitleiste" />
-              {dauer > 0 && offen.map((k) => (
+              <input type="range" min={0} max={dauer || 0} step={0.05} value={t} onChange={(e) => { pause(); springe(Number(e.target.value)) }} aria-label="Zeitleiste" />
+              {dauer > 0 && mitZeit.map((k) => (
                 <button key={k.id} className="sr-marke" style={{ left: `${(k.sekunde / dauer) * 100}%`, width: k.bis_sekunde ? `${((k.bis_sekunde - k.sekunde) / dauer) * 100}%` : undefined }}
-                  onClick={() => { pause(); springe(k.sekunde) }} title={`${zeit(k.sekunde)} ${k.text}`} />
+                  onClick={() => springeZu(k)} title={`${zeit(k.sekunde)} ${k.text}`} />
               ))}
               {dauer > 0 && ab != null && <span className="sr-marke neu" style={{ left: `${(ab / dauer) * 100}%`, width: bis ? `${((bis - ab) / dauer) * 100}%` : undefined }} />}
             </div>
@@ -276,72 +449,58 @@ export default function SchnittRaum() {
           </div>
 
           <div className="sr-knoepfe">
-            <button onClick={() => springe(t - 3)} aria-label="3 Sekunden zurück"><SkipBack size={18} /></button>
+            <button onClick={() => springe(t - 2)} aria-label="2 Sekunden zurück"><SkipBack size={18} /></button>
             <button className="sr-play" onClick={umschalten} aria-label={spielt ? 'Pause' : 'Abspielen'}>{spielt ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}</button>
-            <button onClick={() => springe(t + 3)} aria-label="3 Sekunden vor"><SkipForward size={18} /></button>
+            <button onClick={() => springe(t + 2)} aria-label="2 Sekunden vor"><SkipForward size={18} /></button>
             <button className="sr-tempo" onClick={() => setTempo((x) => (x === 1 ? 0.5 : 1))}>{tempo === 1 ? '1×' : '½×'}</button>
           </div>
         </div>
 
         <div className="sr-seite">
-          <div className="sr-eingabe">
-            <div className="sr-eingabe-kopf">
-              <span className="sr-bei">bei <b>{zeit(markerZeit)}</b>{bis != null && <> bis <b>{zeit(bis)}</b></>}</span>
-              <button className={`sr-mini ${bis != null ? 'an' : ''}`} onClick={bereich} title="Bereich von–bis">{bis != null ? 'Bereich ✓' : ab != null && hinweis ? 'Ende setzen' : 'Bereich'}</button>
-              <button className={`sr-mini ${punkt ? 'an' : ''}`} onClick={() => (punkt ? setPunkt(null) : (pause(), setHinweis('Tipp aufs Bild, um die Stelle zu markieren')))} title="Stelle im Bild"><Crosshair size={14} />{punkt ? 'Stelle ✓' : 'Stelle'}</button>
-            </div>
-            <textarea
-              ref={eingabe}
-              className="input"
-              rows={2}
-              placeholder="Was fällt dir hier auf? Schreiben pausiert, Merken spielt weiter"
-              value={text}
-              enterKeyHint="send"
-              onFocus={schreibStart}
-              onChange={(e) => { if (ab == null) schreibStart(); setText(e.target.value) }}
-            />
-            <div className="sr-eingabe-fuss">
-              {hinweis && <span className="sr-hinweis">{hinweis}</span>}
-              {(text || ab != null) && <button className="btn btn-sm" onClick={verwerfen}><X size={14} />Verwerfen</button>}
-              <button className="btn btn-sm btn-primary" onClick={speichern} disabled={!text.trim() || busy}><Send size={14} />Merken & weiter</button>
-            </div>
+          <Eingabe
+            platzhalter={spielt ? 'Anhalten und sagen oder schreiben, was nicht passt' : `Was passt bei ${zeit(markerZeit)} nicht?`}
+            onStart={merkeStelle}
+            onSpeichern={(text, audio) => speichere(text, audio, false)}
+            busy={busy}
+            autoFokus={textFeld}
+            kopf={
+              <div className="sr-eingabe-kopf">
+                <span className="sr-bei">Korrektur bei <b>{zeit(markerZeit)}</b>{bis != null && <> bis <b>{zeit(bis)}</b></>}</span>
+                <button className={`sr-mini ${bis != null ? 'an' : ''}`} onClick={bereich}>{bis != null ? 'Bereich ✓' : ab != null && hinweis ? 'Ende setzen' : 'Bereich'}</button>
+                <button className={`sr-mini ${punkt ? 'an' : ''}`} onClick={() => (punkt ? setPunkt(null) : (merkeStelle(), setHinweis('Tipp aufs Bild, um die Stelle zu markieren')))}><Crosshair size={14} />{punkt ? 'Stelle ✓' : 'Stelle'}</button>
+              </div>
+            }
+          />
+          {hinweis && <p className="sr-hinweis sr-hinweis-frei">{hinweis}</p>}
+
+          <div className="sr-liste">
+            <div className="sr-liste-kopf"><h3>Korrekturen</h3><span>{mitZeit.length} mit Zeit{neu.length ? ` · ${neu.length} neu` : ''}</span></div>
+            {mitZeit.length === 0 && <p className="muted sr-leer">Noch nichts. Anhalten, Mikro antippen, sagen was nicht passt, weiterschauen.</p>}
+            {mitZeit.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
           </div>
 
           <div className="sr-liste">
-            <div className="sr-liste-kopf">
-              <h3>Anmerkungen</h3><span>{offen.length} offen</span>
+            <div className="sr-liste-kopf"><h3>Allgemein</h3><span>Ton, Musik, Tempo …</span></div>
+            {allgemeine.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
+            <div className="sr-allgemein-eingabe">
+              <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio) => speichere(text, audio, true)} busy={busy} />
             </div>
-            {offen.length === 0 && <p className="muted sr-leer">Noch nichts. Anhalten, kurz reinschreiben, weiterschauen.</p>}
-            {offen.map((k) => (
-              <div key={k.id} className={`sr-k ${Math.abs(k.sekunde - t) < 0.4 ? 'jetzt' : ''}`}>
-                <button className="sr-k-zeit" onClick={() => { pause(); springe(k.sekunde) }}>
-                  {zeit(k.sekunde)}{k.bis_sekunde != null && `–${zeit(k.bis_sekunde)}`}
-                </button>
-                <div className="sr-k-text">
-                  {k.text}
-                  <small>{k.x != null && <><Crosshair size={11} /> Stelle markiert · </>}{k.aenderung_id ? 'an Claude geschickt' : 'neu'}</small>
-                </div>
-                <button className="sr-k-ok" onClick={() => erledigt(k)} title="Erledigt"><Check size={16} /></button>
-                <button className="sr-k-weg" onClick={() => loeschen(k)} title="Löschen"><Trash2 size={14} /></button>
-              </div>
-            ))}
-            {erledigte.length > 0 && (
-              <button className="sr-erl-knopf" onClick={() => setZeigeErledigt((x) => !x)}>{zeigeErledigt ? 'Erledigte ausblenden' : `${erledigte.length} erledigt`}</button>
-            )}
-            {zeigeErledigt && erledigte.map((k) => (
-              <div key={k.id} className="sr-k erledigt">
-                <button className="sr-k-zeit" onClick={() => { pause(); springe(k.sekunde) }}>{zeit(k.sekunde)}</button>
-                <div className="sr-k-text">{k.text}</div>
-                <button className="sr-k-ok an" onClick={() => erledigt(k)} title="Wieder öffnen"><Check size={16} /></button>
-              </div>
-            ))}
           </div>
 
+          {erledigte.length > 0 && (
+            <div className="sr-liste">
+              <button className="sr-erl-knopf" onClick={() => setZeigeErledigt((x) => !x)}>{zeigeErledigt ? 'Erledigte ausblenden' : `${erledigte.length} erledigt (frühere Runden)`}</button>
+              {zeigeErledigt && erledigte.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
+            </div>
+          )}
+
           <div className="sr-aktionen">
-            <button className="btn btn-primary" onClick={anClaude} disabled={!neuOffen.length || busy}>
-              <MessageCircle size={16} />{neuOffen.length ? `${neuOffen.length} an Claude schicken` : 'Alles bei Claude'}
+            <button className="btn btn-primary" onClick={abschicken} disabled={!neu.length || busy}>
+              <Send size={16} />{neu.length ? `Korrektur abschicken (${neu.length})` : 'Nichts Neues'}
             </button>
-            <button className="btn sr-frei" onClick={freigeben}><BadgeCheck size={16} />Freigeben</button>
+            <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
+              {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt – freigeben</>}
+            </button>
           </div>
         </div>
       </div>

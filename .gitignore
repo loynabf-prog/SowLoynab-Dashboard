@@ -37,3 +37,4 @@ logs
 supabase/.branches
 supabase/.temp
 .vorschau/
+public/.vorschau-demo/
