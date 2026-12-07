@@ -147,7 +147,22 @@ const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoe
   )
 })
 
+function finalText(a: Auftrag): { text: string; art: 'laeuft' | 'fehler' | 'info' } | null {
+  if (a.status === 'erledigt') return { text: 'Final liegt in „3 Zum Posten“, Arbeitsordner ist im Archiv.', art: 'info' }
+  if (a.status !== 'uebergeben') return null
+  switch (a.chat_status) {
+    case 'wartet': return { text: 'Freigegeben – der Mac gibt den Final-Export gleich an den Schnitt-Chat …', art: 'laeuft' }
+    case 'laeuft':
+    case 'gesendet': return { text: 'Final wird exportiert (volle Qualität, ohne Metadaten). Danach landet es von selbst in „3 Zum Posten“.', art: 'laeuft' }
+    case 'fertig': return { text: 'Final ist exportiert – wird nach „3 Zum Posten“ gelegt …', art: 'laeuft' }
+    case 'fehler': return { text: `Final hängt: ${a.notiz ?? 'unbekannter Fehler'}`, art: 'fehler' }
+    case 'trocken': return { text: 'Testlauf – Final nicht an den Chat geschickt.', art: 'info' }
+    default: return null
+  }
+}
+
 function auftragText(a: Auftrag | null, stufe: string | null): { text: string; art: 'laeuft' | 'fehler' | 'info' } | null {
+  if (a?.art === 'final') return finalText(a)
   if (!a || a.status !== 'uebergeben') return null
   switch (a.chat_status) {
     case 'wartet': return { text: 'Korrektur ist raus – der Mac gibt sie gleich an den Schnitt-Chat …', art: 'laeuft' }

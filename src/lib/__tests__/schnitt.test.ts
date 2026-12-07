@@ -42,3 +42,21 @@ describe('schnittLage', () => {
 describe('zeit', () => {
   it('rundet auf ganze Sekunden', () => { expect(zeit(7.6)).toBe('0:08'); expect(zeit(125)).toBe('2:05') })
 })
+
+describe('Freigabe -> Final (0093)', () => {
+  it('Final nur fuer eigene Ordner direkt in 2 In Arbeit', async () => {
+    const { braucheFinal } = await import('../schnitt')
+    expect(braucheFinal('/Sow & Loynab Media/2 In Arbeit/Das Licht - Spicy')).toBe(true)
+    expect(braucheFinal('/Sow & Loynab Media/2 In Arbeit/Das Licht - Spicy/')).toBe(true)
+    expect(braucheFinal('/Sow & Loynab Media/2 In Arbeit/A/B')).toBe(false)
+    expect(braucheFinal('/Sow & Loynab Media/2 In Arbeit/')).toBe(false)
+    expect(braucheFinal('/Sow & Loynab Media/3 Zum Posten/Das Licht - Spicy.mp4')).toBe(false)
+    expect(braucheFinal(null)).toBe(false)
+  })
+  it('zeigt, wo das Final steht', () => {
+    const fertig = { produktion_stufe: 'fertig', status: 'todo' }
+    expect(schnittLageText({ ...fertig, dropbox_pfad: '/Sow & Loynab Media/2 In Arbeit/X - Y' })).toBe('Freigegeben · Final läuft')
+    expect(schnittLageText({ ...fertig, dropbox_pfad: '/Sow & Loynab Media/3 Zum Posten/X - Y.mp4' })).toBe('Final in 3 Zum Posten')
+    expect(schnittLageText({ ...fertig, dropbox_pfad: null })).toBe('Freigegeben')
+  })
+})

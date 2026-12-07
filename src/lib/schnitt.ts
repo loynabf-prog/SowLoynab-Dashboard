@@ -31,6 +31,7 @@ export interface SchnittStand {
   schnitt_in_arbeit?: boolean | null
   vorschau_version?: number | null
   vorschau_pfad?: string | null
+  dropbox_pfad?: string | null
 }
 export type SchnittLage = 'korrektur' | 'in_arbeit' | 'vorschau' | 'fertig' | 'eingeplant' | 'offen'
 
@@ -50,10 +51,23 @@ export function schnittLageText(v: SchnittStand): string {
     case 'korrektur': return 'Korrektur läuft'
     case 'in_arbeit': return v.vorschau_version ? `Wird geschnitten · v${v.vorschau_version} da` : 'Wird geschnitten'
     case 'vorschau': return `Vorschau${nr} da`
-    case 'fertig': return 'Freigegeben'
+    case 'fertig': return v.dropbox_pfad?.includes('/3 Zum Posten/') ? 'Final in 3 Zum Posten' : braucheFinal(v.dropbox_pfad) ? 'Freigegeben · Final läuft' : 'Freigegeben'
     case 'eingeplant': return 'Eingeplant'
     default: return 'Noch kein Schnitt'
   }
+}
+
+export const IN_ARBEIT = '/Sow & Loynab Media/2 In Arbeit/'
+
+/**
+ * Nach "Passt – freigeben" macht der Schnitt-Chat das Final (volle Qualitaet, ohne Metadaten),
+ * der Mac-Dienst legt es nach 3 Zum Posten und den Arbeitsordner ins Archiv (0093).
+ * Geht nur, wenn das Video einen eigenen Ordner direkt in "2 In Arbeit" hat.
+ */
+export function braucheFinal(pfad: string | null | undefined): boolean {
+  if (!pfad?.startsWith(IN_ARBEIT)) return false
+  const name = pfad.slice(IN_ARBEIT.length).replace(/\/+$/, '')
+  return name.length > 0 && !name.includes('/') && !name.includes('..')
 }
 
 export const FPS = 30

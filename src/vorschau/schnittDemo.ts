@@ -37,6 +37,10 @@ export function baueSchnittDemo(): SchnittDaten {
       setTimeout(() => { auftrag = { ...auftrag!, chat_status: 'gesendet', chat_weg: 'Schnitt-Chat fortgesetzt (Demo)' }; melde('auftrag') }, 2000)
       return auftrag
     },
-    async freigeben() { video = { ...video, produktion_stufe: 'fertig' }; melde('video') },
+    async freigeben() {
+      video = { ...video, produktion_stufe: 'fertig' }
+      auftrag = { id: crypto.randomUUID(), art: 'final', status: 'uebergeben', chat_status: 'wartet', chat_weg: null, notiz: null, created_at: new Date().toISOString() }
+      melde('video'); melde('auftrag')
+    },
   }
 }

@@ -2,7 +2,7 @@
 // supabaseDaten (echt) und eine Demo in src/vorschau (lokal ohne Login testen).
 
 import { supabase } from './supabase'
-import type { Kommentar } from './schnitt'
+import { braucheFinal, type Kommentar } from './schnitt'
 
 export interface SVideo {
   id: string
@@ -24,6 +24,8 @@ export interface SVideo {
 
 export interface SAuftrag {
   id: string
+  /** 'aenderung' = Korrektur, 'final' = nach der Freigabe das Final exportieren (0093) */
+  art?: string | null
   status: string
   chat_status: string | null
   chat_weg: string | null
@@ -50,7 +52,7 @@ export interface SchnittDaten {
 }
 
 const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, schnitt_in_arbeit, chat_session, clients(name)'
-const AUFTRAG_FELDER = 'id, status, chat_status, chat_weg, notiz, created_at'
+const AUFTRAG_FELDER = 'id, art, status, chat_status, chat_weg, notiz, created_at'
 
 export const zahlen = (k: Kommentar): Kommentar => ({ ...k, sekunde: Number(k.sekunde), bis_sekunde: k.bis_sekunde == null ? null : Number(k.bis_sekunde) })
 
@@ -114,5 +116,12 @@ export const supabaseDaten: SchnittDaten = {
     pruefe(await supabase.from('videos').update({
       produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
     }).eq('id', v.id))
+    // Final-Auftrag an den Schnitt-Chat: Export in voller Qualitaet, dann 3 Zum Posten + Archiv (Mac-Dienst)
+    if (braucheFinal(v.dropbox_pfad)) {
+      pruefe(await supabase.from('video_aenderungen').insert({
+        video_id: v.id, client_id: v.client_id, art: 'final', status: 'uebergeben',
+        ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: `Freigegeben – Final exportieren (Vorschau v${v.vorschau_version ?? 1})`,
+      }))
+    }
   },
 }
