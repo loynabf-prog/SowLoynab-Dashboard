@@ -134,3 +134,7 @@
 .sl-version { font-size: 11.5px; font-weight: 800; color: var(--glut); background: var(--glut-soft); border-radius: 999px; padding: 2px 7px; }
 .sl-zaehler { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 4px 8px; font-size: 12.5px; color: var(--text-dim); }
 .sl-zaehler b { color: var(--text); }
+
+/* Diktat (08.12.2026): Feld zeigt live, was gesagt wird */
+.sr-diktat { border-color: var(--rot) !important; background: color-mix(in srgb, var(--rot) 5%, transparent); }
+.sr-hoert { display: inline-flex; align-items: center; gap: 6px; color: var(--rot); margin-right: auto; }

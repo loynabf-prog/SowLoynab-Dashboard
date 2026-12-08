@@ -42,5 +42,9 @@ export function baueSchnittDemo(): SchnittDaten {
       auftrag = { id: crypto.randomUUID(), art: 'final', status: 'uebergeben', chat_status: 'wartet', chat_weg: null, notiz: null, created_at: new Date().toISOString() }
       melde('video'); melde('auftrag')
     },
+    async finalNeu() {
+      auftrag = { id: crypto.randomUUID(), art: 'final', status: 'uebergeben', chat_status: 'wartet', chat_weg: null, notiz: null, created_at: new Date().toISOString() }
+      melde('auftrag')
+    },
   }
 }

@@ -61,3 +61,101 @@ export function standbild(video: HTMLVideoElement | null, breite = 120): string 
     return null // fremde Quelle (z. B. Dropbox-Link) -> kein Standbild
   }
 }
+
+// ---------- Diktat (08.12.2026): Sprache landet direkt als Text im Feld, wie das
+// Mikro der Handy-Tastatur. Nutzt die Spracherkennung des Browsers (Chrome/Safari am
+// Mac, Safari am iPhone). Klappt sie nicht, faellt der Player auf die Aufnahme +
+// Whisper auf dem Mac zurueck.
+
+interface SRErgebnis { isFinal: boolean; 0: { transcript: string } }
+interface SREreignis { resultIndex: number; results: ArrayLike<SRErgebnis> }
+interface SRFehler { error: string }
+interface SR {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((e: SREreignis) => void) | null
+  onerror: ((e: SRFehler) => void) | null
+  onend: (() => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+type SRKlasse = new () => SR
+
+function srKlasse(): SRKlasse | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as { SpeechRecognition?: SRKlasse; webkitSpeechRecognition?: SRKlasse }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+}
+
+export function diktatMoeglich(): boolean {
+  return srKlasse() != null
+}
+
+export interface Diktat {
+  /** Beenden; liefert den fertigen Text (leer, wenn nichts verstanden). */
+  stopp: () => Promise<string>
+  abbrechen: () => void
+}
+
+/**
+ * Startet das Diktat. onText bekommt laufend den bisherigen Text (fertig + vorlaeufig).
+ * onFehler kommt, wenn die Erkennung gar nicht laeuft (kein Zugriff, kein Netz) –
+ * dann soll der Aufrufer auf die Aufnahme umschalten.
+ */
+export function starteDiktat(onText: (text: string) => void, onFehler: (grund: string) => void): Diktat {
+  const K = srKlasse()
+  if (!K) throw new Error('Diktat nicht verfuegbar')
+  let fertig = ''
+  let vorlaeufig = ''
+  let aktiv = true
+  let gehoert = false
+  let rec: SR
+  let ende: ((t: string) => void) | null = null
+  const ganz = () => [fertig, vorlaeufig].map((x) => x.trim()).filter(Boolean).join(' ')
+
+  const neu = () => {
+    rec = new K()
+    rec.lang = 'de-DE'
+    rec.continuous = true
+    rec.interimResults = true
+    rec.onresult = (e) => {
+      vorlaeufig = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i]
+        const t = r[0].transcript
+        if (r.isFinal) fertig = `${fertig} ${t}`.trim()
+        else vorlaeufig += t
+      }
+      gehoert = true
+      onText(ganz())
+    }
+    rec.onerror = (e) => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return
+      if (!gehoert) { aktiv = false; onFehler(e.error) }
+    }
+    rec.onend = () => {
+      // Chrome/Safari beenden nach Pausen von selbst -> weiterhoeren, bis Fassie stoppt
+      if (aktiv) {
+        if (vorlaeufig) { fertig = `${fertig} ${vorlaeufig}`.trim(); vorlaeufig = '' }
+        try { neu() } catch { aktiv = false }
+        return
+      }
+      ende?.(ganz())
+    }
+    rec.start()
+  }
+  neu()
+
+  return {
+    stopp: () => new Promise((resolve) => {
+      aktiv = false
+      // Safari liefert die letzten Woerter manchmal erst nach stop(); kurz warten, dann trotzdem fertig
+      const notfall = setTimeout(() => { ende = null; resolve(ganz()) }, 1500)
+      ende = (t) => { clearTimeout(notfall); resolve(t) }
+      try { rec.stop() } catch { clearTimeout(notfall); resolve(ganz()) }
+    }),
+    abbrechen: () => { aktiv = false; ende = null; try { rec.abort() } catch { /* egal */ } },
+  }
+}

@@ -17,12 +17,13 @@ import {
 import { dropbox, type Eintrag } from '../lib/medien'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
-import { aufnahmeMoeglich, starteAufnahme, standbild, type Aufnahme } from '../lib/aufnahme'
-import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, type Kommentar } from '../lib/schnitt'
+import { aufnahmeMoeglich, diktatMoeglich, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
+import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, type Kommentar } from '../lib/schnitt'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
-/** Textfeld + Mikro. Speichern liefert Text und/oder Aufnahme. */
+/** Textfeld + Mikro. Mikro = Diktat: Sprache steht sofort als Text im Feld (wie die
+ *  Handy-Tastatur). Geht das im Browser nicht, nimmt es auf und der Mac schreibt um. */
 function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
   platzhalter: string
   onStart?: () => void
@@ -33,21 +34,45 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
 }) {
   const [text, setText] = useState('')
   const [aufnahme, setAufnahme] = useState<Aufnahme | null>(null)
+  const [diktat, setDiktat] = useState<Diktat | null>(null)
   const [sek, setSek] = useState(0)
   const [fehler, setFehler] = useState('')
   const eigen = useRef<HTMLTextAreaElement | null>(null)
   const feld = autoFokus ?? eigen
+  const basis = useRef('')
+  const laeuft = !!aufnahme || !!diktat
 
   useEffect(() => {
-    if (!aufnahme) return
+    if (!laeuft) return
     const t0 = Date.now()
     const iv = setInterval(() => setSek((Date.now() - t0) / 1000), 200)
     return () => clearInterval(iv)
-  }, [aufnahme])
+  }, [laeuft])
   useEffect(() => () => { aufnahme?.abbrechen() }, [aufnahme])
+  useEffect(() => () => { diktat?.abbrechen() }, [diktat])
+
+  async function aufnahmeStarten() {
+    try {
+      setSek(0)
+      setAufnahme(await starteAufnahme())
+    } catch {
+      setFehler('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das Mikro der Tastatur nutzen.')
+    }
+  }
 
   async function mikro() {
     setFehler('')
+    // ---- Stopp
+    if (diktat) {
+      const d = diktat
+      setDiktat(null)
+      const gesagt = await d.stopp()
+      const ganz = [basis.current.trim(), gesagt].filter(Boolean).join(' ')
+      setText(ganz)
+      if (!gesagt) { setFehler('Nichts verstanden – nochmal versuchen.'); return }
+      if (await onSpeichern(ganz, null)) setText('')
+      return
+    }
     if (aufnahme) {
       const a = aufnahme
       setAufnahme(null)
@@ -56,12 +81,24 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
       if (await onSpeichern(text, { blob: r.blob, endung: r.endung })) setText('')
       return
     }
+    // ---- Start
     onStart?.()
+    if (!diktatMoeglich()) { await aufnahmeStarten(); return }
+    basis.current = text
+    setSek(0)
     try {
-      setSek(0)
-      setAufnahme(await starteAufnahme())
+      const d = starteDiktat(
+        (t) => setText([basis.current.trim(), t].filter(Boolean).join(' ')),
+        () => {
+          // Spracherkennung laeuft hier nicht (z. B. Home-Bildschirm-App) -> aufnehmen, Mac schreibt um
+          setDiktat(null)
+          setText(basis.current)
+          aufnahmeStarten()
+        },
+      )
+      setDiktat(d)
     } catch {
-      setFehler('Mikrofon nicht erlaubt – in den Einstellungen freigeben oder tippen.')
+      await aufnahmeStarten()
     }
   }
   async function speichern() {
@@ -79,10 +116,11 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
       ) : (
         <textarea
           ref={feld}
-          className="input"
-          rows={2}
-          placeholder={platzhalter}
+          className={`input ${diktat ? 'sr-diktat' : ''}`}
+          rows={diktat ? 3 : 2}
+          placeholder={diktat ? 'Sprich einfach – der Text erscheint hier …' : platzhalter}
           value={text}
+          readOnly={!!diktat}
           enterKeyHint="send"
           onFocus={onStart}
           onChange={(e) => setText(e.target.value)}
@@ -93,14 +131,20 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
         />
       )}
       <div className="sr-eingabe-fuss">
+        {diktat && <span className="sr-hinweis sr-hoert"><span className="sr-punkt" /> Hört zu {zeit(sek)} – Mikro antippen zum Merken</span>}
         {fehler && <span className="sr-hinweis">{fehler}</span>}
-        {aufnahme && <button className="btn btn-sm" onClick={() => { aufnahme.abbrechen(); setAufnahme(null) }}><X size={14} />Verwerfen</button>}
-        {aufnahmeMoeglich() && (
-          <button className={`sr-mikro ${aufnahme ? 'an' : ''}`} onClick={mikro} disabled={busy} aria-label={aufnahme ? 'Aufnahme beenden' : 'Einsprechen'}>
-            {aufnahme ? <Square size={18} fill="currentColor" /> : <Mic size={20} />}
+        {laeuft && (
+          <button className="btn btn-sm" onClick={() => {
+            aufnahme?.abbrechen(); diktat?.abbrechen()
+            setAufnahme(null); setDiktat(null); setText(basis.current)
+          }}><X size={14} />Verwerfen</button>
+        )}
+        {(diktatMoeglich() || aufnahmeMoeglich()) && (
+          <button className={`sr-mikro ${laeuft ? 'an' : ''}`} onClick={mikro} disabled={busy} aria-label={laeuft ? 'Fertig gesprochen' : 'Einsprechen'} title={laeuft ? 'Fertig – merken' : 'Einsprechen'}>
+            {laeuft ? <Square size={18} fill="currentColor" /> : <Mic size={20} />}
           </button>
         )}
-        {!aufnahme && <button className="btn btn-sm btn-primary" onClick={speichern} disabled={!text.trim() || busy}><Send size={14} />Merken</button>}
+        {!laeuft && <button className="btn btn-sm btn-primary" onClick={speichern} disabled={!text.trim() || busy}><Send size={14} />Merken</button>}
       </div>
     </div>
   )
@@ -372,6 +416,14 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     else navigate('/schnitt')
   }
 
+  async function finalNeuStarten() {
+    if (!video) return
+    setBusy(true)
+    try { await daten.finalNeu(video) } catch (e) { setHinweis((e as Error).message) }
+    setBusy(false)
+    ladeAuftrag()
+  }
+
   // ---------- Tastatur (Laptop)
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
@@ -389,6 +441,9 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const sichtbarePunkte = mitZeit.filter((k) => k.x != null && k.y != null && Math.abs(k.sekunde - t) < 0.6)
   const markerZeit = ab ?? t
   const status = auftragText(auftrag, video?.produktion_stufe ?? null)
+  // Freigegeben, aber kein laufendes Final (Fehler oder Freigabe aus alter App-Version) -> neu starten
+  const finalHaengt = video?.produktion_stufe === 'fertig' && braucheFinal(video.dropbox_pfad) &&
+    (auftrag?.art === 'final' ? auftrag.chat_status === 'fehler' : true)
 
   if (laedt) return <div className="sr-laedt">Lade Video …</div>
   if (!video) return <div className="sr-laedt">{fehler || 'Video nicht gefunden.'}</div>
@@ -513,9 +568,13 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             <button className="btn btn-primary" onClick={abschicken} disabled={!neu.length || busy}>
               <Send size={16} />{neu.length ? `Korrektur abschicken (${neu.length})` : 'Nichts Neues'}
             </button>
-            <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
-              {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt – freigeben</>}
-            </button>
+            {finalHaengt ? (
+              <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu starten</button>
+            ) : (
+              <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
+                {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt – freigeben</>}
+              </button>
+            )}
           </div>
         </div>
       </div>

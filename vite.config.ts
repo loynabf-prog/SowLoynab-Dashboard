@@ -1,7 +1,18 @@
 /// <reference types="vitest" />
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
+
+// Build-Kennung: steckt im Code (__APP_VERSION__) und in /version.json. Die App
+// vergleicht beides und laedt neu, wenn eine neuere Version live ist (swUpdate.ts).
+const APP_VERSION = process.env.GITHUB_SHA?.slice(0, 12) || String(Date.now())
+const versionDatei: Plugin = {
+  name: 'version-json',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ v: APP_VERSION }) })
+  },
+}
 
 // https://vitejs.dev/config/
 // base wird beim GitHub-Pages-Build auf den Repo-Unterpfad gesetzt
@@ -9,7 +20,8 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
-  plugins: [react()],
+  plugins: [react(), versionDatei],
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   server: {
     port: 5173,
   },

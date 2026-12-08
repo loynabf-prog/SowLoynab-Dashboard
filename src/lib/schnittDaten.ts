@@ -49,6 +49,8 @@ export interface SchnittDaten {
   loesche(k: Kommentar): Promise<void>
   abschicken(v: SVideo, zettel: string, kommentarIds: string[]): Promise<SAuftrag>
   freigeben(v: SVideo, memberId: string | null): Promise<void>
+  /** Final nochmal anstossen (z. B. nach einem Fehler oder einer Freigabe aus einer alten App-Version). */
+  finalNeu(v: SVideo): Promise<void>
 }
 
 const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, schnitt_in_arbeit, chat_session, clients(name)'
@@ -116,12 +118,13 @@ export const supabaseDaten: SchnittDaten = {
     pruefe(await supabase.from('videos').update({
       produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
     }).eq('id', v.id))
-    // Final-Auftrag an den Schnitt-Chat: Export in voller Qualitaet, dann 3 Zum Posten + Archiv (Mac-Dienst)
-    if (braucheFinal(v.dropbox_pfad)) {
-      pruefe(await supabase.from('video_aenderungen').insert({
-        video_id: v.id, client_id: v.client_id, art: 'final', status: 'uebergeben',
-        ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: `Freigegeben – Final exportieren (Vorschau v${v.vorschau_version ?? 1})`,
-      }))
-    }
+    // Den Final-Auftrag legt die Datenbank an (Trigger 0094), damit auch alte App-Versionen ihn ausloesen.
+  },
+  async finalNeu(v) {
+    if (!braucheFinal(v.dropbox_pfad)) throw new Error('Ordner liegt nicht in „2 In Arbeit“ – Final kann nicht starten.')
+    pruefe(await supabase.from('video_aenderungen').insert({
+      video_id: v.id, client_id: v.client_id, art: 'final', status: 'uebergeben',
+      ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: `Freigegeben – Final exportieren (Vorschau v${v.vorschau_version ?? 1}, neu gestartet)`,
+    }))
   },
 }
