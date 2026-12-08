@@ -190,7 +190,6 @@ const Eingabe = forwardRef<EingabeSteuerung, {
           }}
         />
       )}
-      {!laeuft && schnell}
       <div className="sr-eingabe-fuss">
         {diktat && <span className="sr-hinweis sr-hoert"><span className="sr-punkt" /> Hört zu {zeit(sek)} – Mikro antippen zum Merken</span>}
         {fehler && <span className="sr-hinweis">{fehler}</span>}
@@ -202,6 +201,7 @@ const Eingabe = forwardRef<EingabeSteuerung, {
         )}
         {!laeuft && <button className="btn btn-sm btn-primary" onClick={speichern} disabled={!text.trim() || busy}><Send size={14} />Merken</button>}
       </div>
+      {!laeuft && schnell}
     </div>
   )
 })
@@ -326,6 +326,12 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const haupt = useRef<EingabeSteuerung | null>(null)
   const letzteLeertaste = useRef(0)
   const weiterNach = useRef(0) // Zaehler: Doppel-Leertaste verhindert das Weiterspielen nach dem Merken
+  // Abspielen robust: Link-Alter, laufendes Laden, Fehler-Versuche, Stelle zum Weitermachen
+  const linkZeit = useRef(0)
+  const quelleLaedt = useRef(false)
+  const versuche = useRef(0)
+  const fortsetzen = useRef<number | null>(null)
+  const wollteSpielen = useRef(false)
 
   const [video, setVideo] = useState<Video | null>(null)
   const [dateien, setDateien] = useState<Eintrag[]>([])
@@ -343,6 +349,8 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const [spielt, setSpielt] = useState(false)
   const [tempo, setTempo] = useState(1)
   const [puffert, setPuffert] = useState(false)
+  const [stumm, setStumm] = useState(false)       // Ton am Geraet gestoert -> ohne Ton weiterspielen
+  const [spielFehler, setSpielFehler] = useState('')
 
   const [ab, setAb] = useState<number | null>(null)      // Stelle der Korrektur (beim Anhalten gemerkt)
   const [bis, setBis] = useState<number | null>(null)
@@ -363,12 +371,15 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   }, [id, daten])
 
   const ladeQuelle = useCallback(async (v: Video) => {
+    quelleLaedt.current = true
     setSrc(null)
     setFehler('')
+    setSpielFehler('')
     if (v.vorschau_pfad) {
-      const link = await daten.vorschauLink(v.vorschau_pfad)
-      if (link) { setAusSpeicher(true); setGeladenVersion(v.vorschau_version); setSrc(link); return }
+      const link = await daten.vorschauLink(v.vorschau_pfad).catch(() => null)
+      if (link) { linkZeit.current = Date.now(); quelleLaedt.current = false; setAusSpeicher(true); setGeladenVersion(v.vorschau_version); setSrc(link); return }
     }
+    quelleLaedt.current = false
     setAusSpeicher(false)
     const ordner = [v.dropbox_pfad, v.archiv_pfad].filter(Boolean) as string[]
     const liste = ordner.length ? await vorschauDateien(ordner) : []
@@ -431,11 +442,53 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const neueVersion = video?.vorschau_pfad && ausSpeicher && geladenVersion != null && (video.vorschau_version ?? 0) !== geladenVersion
   const ersteVorschau = video?.vorschau_pfad && !ausSpeicher && !src
 
-  useEffect(() => { if (ersteVorschau && video) ladeQuelle(video) }, [ersteVorschau, video, ladeQuelle])
+  // Vorschau kam erst nach dem Oeffnen (Realtime) -> einmal laden, nicht doppelt
+  useEffect(() => { if (ersteVorschau && video && !quelleLaedt.current) ladeQuelle(video) }, [ersteVorschau, video, ladeQuelle])
+
+  // Signierter Link gilt 12 h: lange offene App (Handy-Startbildschirm) holt beim Zurueckkommen einen frischen
+  useEffect(() => {
+    const zurueck = () => {
+      const el = ref.current
+      if (document.visibilityState !== 'visible' || !ausSpeicher || !video || !el?.paused) return
+      if (Date.now() - linkZeit.current > 5 * 3600_000) { fortsetzen.current = el.currentTime; ladeQuelle(video) }
+    }
+    document.addEventListener('visibilitychange', zurueck)
+    return () => document.removeEventListener('visibilitychange', zurueck)
+  }, [ausSpeicher, video, ladeQuelle])
+
+  /** Abspielen klappt nicht: 1. frischer Link (abgelaufen/Netz), 2. ohne Ton (Ton-Ausgabe gestoert), sonst Meldung. */
+  function abspielFehler(el: HTMLVideoElement) {
+    const meldung = el.error?.message ?? ''
+    fortsetzen.current = el.currentTime || fortsetzen.current
+    const tonKaputt = /audio/i.test(meldung)
+    if (!tonKaputt && versuche.current === 0 && ausSpeicher && video) {
+      versuche.current = 1
+      ladeQuelle(video)
+      return
+    }
+    if (versuche.current < 2) {
+      versuche.current = 2
+      setStumm(true)
+      setSpielFehler('')
+      el.muted = true
+      el.load()
+      return
+    }
+    setSpielFehler('Vorschau lässt sich nicht abspielen. Seite neu laden oder später nochmal versuchen.')
+  }
 
   // ---------- Player
   const pause = () => { ref.current?.pause() }
-  const umschalten = () => { const el = ref.current; if (!el) return; el.paused ? el.play().catch(() => {}) : el.pause() }
+  const spiele = (el: HTMLVideoElement) => {
+    wollteSpielen.current = true
+    setSpielFehler('')
+    el.play().catch((e: Error) => {
+      if (e.name === 'AbortError') return
+      if (e.name === 'NotAllowedError') { setHinweis('Zum Abspielen nochmal auf Play tippen.'); return }
+      abspielFehler(el)
+    })
+  }
+  const umschalten = () => { const el = ref.current; if (!el) return; if (el.paused) spiele(el); else { wollteSpielen.current = false; el.pause() } }
   const springe = useCallback((s: number) => { const el = ref.current; if (!el) return; el.currentTime = Math.min(Math.max(0, s), el.duration || s); setT(el.currentTime) }, [])
   useEffect(() => { if (ref.current) ref.current.playbackRate = tempo }, [tempo, src])
 
@@ -557,7 +610,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
       {schnellwahl.map((g) => (
         <button key={g.id} className="sr-schnell-chip" title={vorgabeKurz(g)} disabled={busy}
           onClick={() => { if (!allgemein) merkeStelle(); speichere(vorgabeKurz(g), null, allgemein) }}>
-          <Bookmark size={12} />{g.text.length > 42 ? g.text.slice(0, 40) + ' …' : g.text}
+          <Bookmark size={12} /><span>{g.text}</span>
         </button>
       ))}
     </div>
@@ -670,19 +723,27 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
                 src={src}
                 crossOrigin={ausSpeicher ? 'anonymous' : undefined}
                 playsInline
+                muted={stumm}
                 preload="auto"
                 onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => setDauer(e.currentTarget.duration)}
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget
+                  setDauer(el.duration)
+                  if (fortsetzen.current != null) { el.currentTime = fortsetzen.current; fortsetzen.current = null }
+                  if (wollteSpielen.current) spiele(el) // nach Neuladen (frischer Link / ohne Ton) weiterspielen
+                }}
                 onWaiting={() => setPuffert(true)}
-                onPlaying={() => setPuffert(false)}
+                onPlaying={() => { setPuffert(false); setSpielFehler('') }}
                 onCanPlay={() => setPuffert(false)}
                 onPlay={() => { setSpielt(true); zuruecksetzen() }}
                 onPause={() => setSpielt(false)}
-                onError={() => setFehler('Vorschau lässt sich nicht abspielen.')}
+                onError={(e) => abspielFehler(e.currentTarget)}
               />
             ) : (
               <div className="sr-kein">{fehler || 'Vorschau wird geladen …'}</div>
             )}
+            {spielFehler && <div className="sr-spielfehler">{spielFehler}</div>}
+            {stumm && !spielFehler && <div className="sr-stumm">Ton am Gerät gestört – läuft ohne Ton</div>}
             {puffert && spielt && <div className="sr-puffer"><Loader2 size={28} className="dreht" /></div>}
             {!spielt && src && !puffert && (
               <button className="sr-gross-play" onClick={(e) => { e.stopPropagation(); umschalten() }} aria-label="Abspielen"><Play size={30} fill="currentColor" /></button>

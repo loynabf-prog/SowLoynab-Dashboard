@@ -167,3 +167,22 @@
 .sr-schnell::-webkit-scrollbar { display: none; }
 .sr-schnell-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; border: 0.5px solid var(--sep); background: var(--bg, #f6f6f6); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .sr-schnell-chip:disabled { opacity: .5; }
+
+/* Abspiel-Meldungen im Bild */
+.sr-spielfehler { position: absolute; inset: auto 10px 10px 10px; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.78); color: #fff; font-size: 13px; text-align: center; z-index: 3; }
+.sr-stumm { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 99px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; pointer-events: none; }
+
+/* Nie breiter als der Bildschirm: eine Spalte, Lesezeichen umbrechen, Knöpfe immer sichtbar */
+.sr { overflow-x: clip; }
+.sr-buehne > *, .sr-seite > *, .sr-eingabe > * { min-width: 0; max-width: 100%; }
+.sr-seite { min-width: 0; }
+.sr-schnell { flex-wrap: wrap; overflow: visible; }
+.sr-schnell-chip { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sr-schnell-chip svg { flex: none; }
+.sr-eingabe-fuss { flex-wrap: wrap; }
+.sr-eingabe-fuss .sr-hinweis { flex: 1 1 160px; min-width: 0; }
+.sr-aktionen { flex-wrap: wrap; }
+.sr-aktionen .btn { flex: 1 1 160px; min-width: 0; white-space: normal; text-align: center; }
+.sr-vorgabe .sr-mini, .sr-vorgabe .sr-k-weg { flex: none; }
+.sr-vorgabe label { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
+.sr-schnell-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

@@ -78,7 +78,7 @@ export const supabaseDaten: SchnittDaten = {
     return (data as unknown as SVideo) ?? null
   },
   async vorschauLink(pfad) {
-    const { data, error } = await supabase.storage.from('schnitt-vorschau').createSignedUrl(pfad, 6 * 3600)
+    const { data, error } = await supabase.storage.from('schnitt-vorschau').createSignedUrl(pfad, 12 * 3600)
     if (error) console.warn('Vorschau aus Speicher:', error.message)
     return data?.signedUrl ?? null
   },

@@ -16,13 +16,17 @@ export function baueSchnittDemo(): SchnittDaten {
     id: 'g-demo', client_id: 'k1', serie: 'MHZ S1', text: 'Klavier-Grundsound schneller und mit mehr Druck', referenz_video_id: 'andere', referenz_sekunde: 8,
     automatisch: true, created_at: new Date().toISOString(), referenz: { title: 'MHZ S1 – Biano', dropbox_pfad: '/Sow & Loynab Media/2 In Arbeit/Das Licht - Biano', archiv_pfad: null },
   }]
+  // Viele lange Lesezeichen, damit die Breite am Handy geprueft wird
+  for (const [i, text] of ['Untertitel immer eine Zeile höher als das Kinn, nie über dem Gesicht', 'Musik am Ende 2 Sekunden länger ausklingen lassen', 'Zoom beim Schnitt im Sprechen, Augen an derselben Stelle', 'Endkarte 85 Prozent', 'Titel max zwei Zeilen'].entries())
+    vorgaben.push({ ...vorgaben[0], id: `g-demo-${i}`, text, referenz_sekunde: 3 + i })
   const erledigt = new Set<string>()
   const hoerer = new Set<{ kommentare: () => void; auftrag: () => void; video: () => void }>()
   const melde = (was: 'kommentare' | 'auftrag' | 'video') => hoerer.forEach((h) => h[was]())
   ;(window as unknown as { __schnittDemo: unknown }).__schnittDemo = { get kommentare() { return kommentare }, get auftrag() { return auftrag }, get video() { return video } }
   return {
     async ladeVideo() { return { ...video } },
-    async vorschauLink() { return '/.vorschau-demo/demo.mp4' },
+    // Wie live: kurze Wartezeit + jedes Mal ein neuer Link (localStorage 'schnittDemoLink' = echte signierte URL)
+    async vorschauLink() { await new Promise((r) => setTimeout(r, 300)); return (localStorage.getItem('schnittDemoLink') || '/.vorschau-demo/demo.mp4') + `#n${Math.random()}` },
     async ladeKommentare() { return [...kommentare].sort((a, b) => a.sekunde - b.sekunde) },
     async ladeAuftrag() { return auftrag },
     abonnieren(_id, bei) { hoerer.add(bei); return () => { hoerer.delete(bei) } },
