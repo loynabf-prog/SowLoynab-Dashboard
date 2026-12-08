@@ -38,7 +38,7 @@ export type NeueKorrektur = Pick<Kommentar, 'video_id' | 'datei' | 'sekunde' | '
 
 export type NeueVorgabe = Pick<Vorgabe, 'client_id' | 'serie' | 'text' | 'referenz_video_id' | 'referenz_sekunde' | 'automatisch'>
 
-const VORGABE_FELDER = 'id, client_id, serie, text, referenz_video_id, referenz_sekunde, automatisch, created_at, referenz:videos!referenz_video_id(title, dropbox_pfad, archiv_pfad)'
+export const VORGABE_FELDER = 'id, client_id, serie, text, referenz_video_id, referenz_sekunde, automatisch, created_at, referenz:videos!referenz_video_id(title, dropbox_pfad, archiv_pfad)'
 
 export interface SchnittDaten {
   ladeVideo(id: string): Promise<SVideo | null>

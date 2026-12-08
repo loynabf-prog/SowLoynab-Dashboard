@@ -4,14 +4,17 @@
 // eine Liste nach Deadline. Tipp oeffnet den Korrektur-Player (/schnitt/:id).
 // 07.12.2026: Live-Stand (Realtime + 30-s-Rueckfall): wird geschnitten / Vorschau vN
 // da / Korrektur laeuft / freigegeben -- gemeldet vom Mac-Dienst (NOTIZEN.md + Vorschau).
+// 08.12.2026: "Vorgaben an alle schicken" pro Kunde -- gemerkte Serien-Vorgaben mit einem
+// Tipp an alle Videos mit Vorschau (wie "Korrektur abschicken", mit dem eigenen Login).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, MessageSquareText } from 'lucide-react'
+import { ChevronRight, Layers, MessageSquareText } from 'lucide-react'
 import LogoFrame from '../components/LogoFrame'
 import { supabase } from '../lib/supabase'
 import { heute as heuteIso } from '../lib/datum'
-import { deadlineLage, deadlineText, schnittLage, schnittLageText } from '../lib/schnitt'
+import { deadlineLage, deadlineText, korrekturText, sammelPlan, schnittLage, schnittLageText, vorgabenText, type Vorgabe } from '../lib/schnitt'
+import { supabaseDaten, VORGABE_FELDER, type SVideo } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
 interface V {
@@ -25,6 +28,7 @@ interface V {
   schnitt_in_arbeit: boolean | null
   vorschau_version: number | null
   vorschau_pfad: string | null
+  vorschau_datei: string | null
   clients: { name: string; logo_url: string | null; active: boolean | null; pausiert_seit: string | null; deleted_at: string | null } | null
 }
 
@@ -37,16 +41,36 @@ export default function SchnittListe() {
   const [ansicht, setAnsicht] = useState<Ansicht>(() => (localStorage.getItem('schnitt-ansicht') as Ansicht) || 'kunden')
   const [nurFreigabe, setNurFreigabe] = useState(false)
   const [laedt, setLaedt] = useState(true)
+  const [vorgaben, setVorgaben] = useState<Vorgabe[]>([])
+  const [erledigt, setErledigt] = useState<Map<string, Set<string>>>(new Map())
+  const [auftraege, setAuftraege] = useState<Set<string>>(new Set())
+  const [sammel, setSammel] = useState<{ client: string; text: string } | null>(null)
+  const [auswahl, setAuswahl] = useState<{ client: string; an: Set<string> } | null>(null)
+  const [sendet, setSendet] = useState<string | null>(null)
+  const sendetRef = useRef(false)
   const tag = heuteIso()
 
   const laden = useCallback(async () => {
     const [{ data: vs }, { data: ks }] = await Promise.all([
       supabase.from('videos')
-        .select('id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, schnitt_in_arbeit, vorschau_version, vorschau_pfad, clients(name, logo_url, active, pausiert_seit, deleted_at)')
+        .select('id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, schnitt_in_arbeit, vorschau_version, vorschau_pfad, vorschau_datei, clients(name, logo_url, active, pausiert_seit, deleted_at)')
         .is('deleted_at', null).neq('status', 'posted'),
       supabase.from('video_kommentare').select('video_id').eq('erledigt', false).is('aenderung_id', null),
     ])
     const lebend = ((vs ?? []) as unknown as V[]).filter((v) => v.clients && v.clients.active !== false && !v.clients.deleted_at && !v.clients.pausiert_seit)
+    // Serien-Vorgaben (Zusatz -- die Liste laeuft auch ohne)
+    // nur fuer Videos, die gerade auf eine Abnahme warten (begrenzt die Abfrage)
+    const ids = lebend.filter((v) => v.produktion_stufe === 'pruefung' || schnittLage(v) === 'vorschau').map((v) => v.id)
+    const [{ data: gs }, { data: ev }, { data: au }] = await Promise.all([
+      supabase.from('schnitt_vorgaben').select(VORGABE_FELDER).is('deleted_at', null).eq('automatisch', true),
+      supabase.from('schnitt_vorgabe_videos').select('vorgabe_id, video_id').in('video_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+      supabase.from('video_aenderungen').select('video_id').in('video_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).is('deleted_at', null).in('chat_status', ['wartet', 'laeuft', 'gesendet']),
+    ])
+    setVorgaben(((gs ?? []) as unknown as Vorgabe[]))
+    const em = new Map<string, Set<string>>()
+    for (const e of (ev ?? []) as { vorgabe_id: string; video_id: string }[]) em.set(e.video_id, (em.get(e.video_id) ?? new Set()).add(e.vorgabe_id))
+    setErledigt(em)
+    setAuftraege(new Set(((au ?? []) as { video_id: string }[]).map((a) => a.video_id)))
     setVideos(lebend)
     const m = new Map<string, number>()
     for (const k of (ks ?? []) as { video_id: string }[]) m.set(k.video_id, (m.get(k.video_id) ?? 0) + 1)
@@ -88,6 +112,71 @@ export default function SchnittListe() {
     const z = { in_arbeit: 0, vorschau: 0, korrektur: 0 }
     for (const v of g) { const l = schnittLage(v); if (l in z) z[l as keyof typeof z]++ }
     return z
+  }
+
+  const planFuer = (g: V[]) => sammelPlan(g, vorgaben, erledigt, auftraege, offen)
+
+  // Vor dem Abschicken direkt aus der Datenbank: offene Auftraege + Vorgaben-Stand dieser Videos
+  async function frischerPlan(g: V[]) {
+    const ids = g.map((v) => v.id)
+    const [{ data: au }, { data: ev }, { data: ks }] = await Promise.all([
+      supabase.from('video_aenderungen').select('video_id').in('video_id', ids).is('deleted_at', null).in('chat_status', ['wartet', 'laeuft', 'gesendet']),
+      supabase.from('schnitt_vorgabe_videos').select('vorgabe_id, video_id').in('video_id', ids),
+      supabase.from('video_kommentare').select('video_id').in('video_id', ids).eq('erledigt', false).is('aenderung_id', null),
+    ])
+    const em = new Map<string, Set<string>>()
+    for (const e of (ev ?? []) as { vorgabe_id: string; video_id: string }[]) em.set(e.video_id, (em.get(e.video_id) ?? new Set()).add(e.vorgabe_id))
+    const km = new Map<string, number>()
+    for (const k of (ks ?? []) as { video_id: string }[]) km.set(k.video_id, (km.get(k.video_id) ?? 0) + 1)
+    return sammelPlan(g, vorgaben, em, new Set(((au ?? []) as { video_id: string }[]).map((a) => a.video_id)), km)
+  }
+
+  async function anAlleSchicken(g: V[]) {
+    if (!auswahl || auswahl.client !== g[0].client_id || sendetRef.current) return
+    sendetRef.current = true // sofort sperren: kein Doppeltipp
+    setSendet(g[0].client_id)
+    // frisch planen (Daten koennen sich seit dem Oeffnen geaendert haben), nur die angehakten
+    const plan = await frischerPlan(g)
+    const senden = plan.senden.filter((s) => auswahl.an.has(s.v.id))
+    if (!senden.length) { sendetRef.current = false; setSendet(null); setAuswahl(null); return }
+    const kunde = g[0].clients?.name ?? 'Kunde'
+    const fehler: string[] = []
+    let ok = 0
+    for (const s of senden) {
+      const datei = s.v.vorschau_version ? `v${s.v.vorschau_version}${s.v.vorschau_datei ? ` (${s.v.vorschau_datei})` : ''}` : null
+      const zettel = korrekturText(s.v.title ?? 'Video', kunde, datei, []) + vorgabenText(s.vorgaben)
+      try { await supabaseDaten.abschicken(s.v as unknown as SVideo, zettel, [], s.vorgaben.map((x) => x.id)); ok++ } catch (e) { fehler.push(`${s.v.title}: ${(e as Error).message}`) }
+    }
+    sendetRef.current = false
+    setSendet(null)
+    setAuswahl(null)
+    setSammel({ client: g[0].client_id, text: `${ok} von ${senden.length} abgeschickt${fehler.length ? ` – Fehler: ${fehler.join('; ')}` : ' – der Schnitt-Dienst arbeitet sie nacheinander ab.'}` })
+    laden()
+  }
+
+  const SammelPanel = ({ g }: { g: V[] }) => {
+    const plan = planFuer(g)
+    if (!auswahl || auswahl.client !== g[0].client_id) return null
+    const umschalten = (id: string) => setAuswahl((x) => { if (!x) return x; const an = new Set(x.an); if (an.has(id)) an.delete(id); else an.add(id); return { ...x, an } })
+    const n = plan.senden.filter((s) => auswahl.an.has(s.v.id)).length
+    return (
+      <div className="sl-sammel-panel">
+        <p>Gemerkte Vorgaben als Korrektur abschicken – wie „Korrektur abschicken“ im Player. Der Schnitt-Dienst arbeitet sie nacheinander ab.</p>
+        {plan.senden.map((s) => (
+          <label key={s.v.id} className="sl-sammel-zeile">
+            <input type="checkbox" checked={auswahl.an.has(s.v.id)} onChange={() => umschalten(s.v.id)} />
+            <span>{s.v.title ?? 'Video'}<small>{s.vorgaben.map((x) => x.text.replace(/[\r\n]+/g, ' ').slice(0, 28)).join(' · ')}</small></span>
+          </label>
+        ))}
+        {plan.uebersprungen.map((s) => <div key={s.v.id} className="sl-sammel-zeile aus"><span>{s.v.title ?? 'Video'}<small>nicht dabei – {s.grund}</small></span></div>)}
+        <div className="sl-sammel-knoepfe">
+          <button className="sl-sammel los" disabled={!n || sendet === g[0].client_id} onClick={() => anAlleSchicken(g)}>
+            {sendet === g[0].client_id ? 'Wird abgeschickt …' : `An ${n} Video${n === 1 ? '' : 's'} abschicken`}
+          </button>
+          <button className="sl-sammel" disabled={sendet === g[0].client_id} onClick={() => setAuswahl(null)}>Abbrechen</button>
+        </div>
+      </div>
+    )
   }
 
   const Zeile = ({ v, mitKunde }: { v: V; mitKunde: boolean }) => {
@@ -140,6 +229,13 @@ export default function SchnittListe() {
                 {z.korrektur > 0 && <span>· <b>{z.korrektur}</b> in Korrektur</span>}
               </div>
             ) })()}
+            {(() => { const p = planFuer(g); const n = p.senden.length; return n > 0 && auswahl?.client !== g[0].client_id && (
+              <button className="sl-sammel" onClick={() => { setSammel(null); setAuswahl({ client: g[0].client_id, an: new Set(p.senden.map((s) => s.v.id)) }) }}>
+                <Layers size={15} />Gemerkte Vorgaben an {n} Video{n === 1 ? '' : 's'} schicken …
+              </button>
+            ) })()}
+            <SammelPanel g={g} />
+            {sammel?.client === g[0].client_id && <p className="sl-sammel-info">{sammel.text}</p>}
             <div className="sl-liste">{g.map((v) => <Zeile key={v.id} v={v} mitKunde={false} />)}</div>
           </section>
         ))

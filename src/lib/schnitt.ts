@@ -106,9 +106,10 @@ export function korrekturText(titel: string, kunde: string, datei: string | null
     const wo = k.x != null && k.y != null ? ` [zeigt ungefähr auf: ${Math.round(k.x * 100)} % von links, ${Math.round(k.y * 100)} % von oben]` : ''
     return `• bei ${wann} – ${k.text.trim()}${wo}`
   })
+  const einzeilig = (x: string) => x.replace(/[\r\n]+/g, ' ').trim()
   return [
-    `Korrekturen ${kunde} – ${titel}`,
-    datei ? `Vorschau: ${datei}` : null,
+    `Korrekturen ${einzeilig(kunde)} – ${einzeilig(titel)}`,
+    datei ? `Vorschau: ${einzeilig(datei)}` : null,
     '',
     ...zeilen,
     ...allgemein.map((k) => `• allgemein – ${k.text.trim()}`),
@@ -188,4 +189,50 @@ export function vorgabenText(liste: Vorgabe[]): string {
     `Serien-Vorgaben (gelten für ${liste.some((g) => g.serie) ? 'die ganze Serie' : 'alle Videos des Kunden'} – Stil übernehmen, aber an dieses Video und seine Höhepunkte anpassen):`,
     ...zeilen,
   ].join('\n')
+}
+
+// ---------------------------------------------------------------------------
+// Sammelrunde (08.12.2026): gemerkte Vorgaben mit einem Tipp an alle Videos eines
+// Kunden schicken, die gerade mit Vorschau auf Fassie warten. Laeuft ueber Fassies
+// eigenen Login (wie "Korrektur abschicken"), nur eben fuer viele Videos auf einmal.
+
+export interface SammelVideo extends SchnittStand {
+  id: string
+  title: string | null
+  client_id: string
+}
+
+export interface SammelPlan<V extends SammelVideo> {
+  senden: { v: V; vorgaben: Vorgabe[] }[]
+  uebersprungen: { v: V; grund: string }[]
+}
+
+/**
+ * Welche Videos bekommen jetzt welche Vorgaben?
+ * - nur Videos mit Vorschau, die auf Fassie warten (Stufe 'pruefung' bzw. Vorschau da)
+ * - kein offener Auftrag (Korrektur/Final wartet oder laeuft)
+ * - keine eigenen, noch nicht abgeschickten Korrekturen (die soll Fassie selbst mitschicken)
+ * - mindestens eine offene automatische Vorgabe
+ */
+export function sammelPlan<V extends SammelVideo>(
+  videos: V[],
+  vorgaben: Vorgabe[],
+  erledigt: Map<string, Set<string>>,
+  offeneAuftraege: Set<string>,
+  offeneKorrekturen: Map<string, number>,
+): SammelPlan<V> {
+  const plan: SammelPlan<V> = { senden: [], uebersprungen: [] }
+  for (const v of videos) {
+    // wartet mit Vorschau auf Fassie (auch wenn der Posting-Status schon "ready" ist)
+    const wartet = v.produktion_stufe !== 'fertig' && v.produktion_stufe !== 'feinschliff' && !v.schnitt_in_arbeit && v.status !== 'planned' && v.status !== 'posted'
+      && (v.produktion_stufe === 'pruefung' || schnittLage(v) === 'vorschau')
+    if (!wartet) continue
+    const gs = offeneVorgaben(vorgaben, erledigt.get(v.id) ?? new Set(), v)
+    if (!gs.length) continue
+    if (offeneAuftraege.has(v.id)) { plan.uebersprungen.push({ v, grund: 'Auftrag läuft schon' }); continue }
+    const n = offeneKorrekturen.get(v.id) ?? 0
+    if (n > 0) { plan.uebersprungen.push({ v, grund: `${n} eigene Korrektur${n === 1 ? '' : 'en'} noch nicht abgeschickt` }); continue }
+    plan.senden.push({ v, vorgaben: gs })
+  }
+  return plan
 }
