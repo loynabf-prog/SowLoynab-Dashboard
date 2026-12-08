@@ -9,29 +9,43 @@
 //   - Mini-Standbild je Korrektur, Tipp auf eine Korrektur springt hin
 //   - Bei Pause aufs Bild tippen = Stelle markieren ("hier")
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, BadgeCheck, Check, Crosshair, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, X,
+  ArrowLeft, BadgeCheck, Bookmark, Check, Crosshair, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, X,
 } from 'lucide-react'
 import { dropbox, type Eintrag } from '../lib/medien'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
 import { aufnahmeMoeglich, diktatMoeglich, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
-import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, type Kommentar } from '../lib/schnitt'
+import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type Vorgabe } from '../lib/schnitt'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
+/** Steuerung der Haupt-Eingabe von aussen (Leertaste am PC). */
+interface EingabeSteuerung {
+  /** Laeuft gerade Diktat oder Aufnahme? */
+  aktiv: () => boolean
+  /** Mikro starten (wie Antippen). */
+  starte: () => void
+  /** Mikro beenden und merken (wie nochmal Antippen). */
+  fertig: () => Promise<void>
+  /** Sofort abbrechen, nichts merken, Mikro frei. */
+  abbruch: () => void
+}
+
 /** Textfeld + Mikro. Mikro = Diktat: Sprache steht sofort als Text im Feld (wie die
- *  Handy-Tastatur). Geht das im Browser nicht, nimmt es auf und der Mac schreibt um. */
-function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
+ *  Handy-Tastatur). Geht das im Browser nicht, nimmt es auf und der Mac schreibt um.
+ *  Nach dem Stopp ist das Mikro immer komplett frei (Bluetooth-Kopfhoerer zurueck auf Musik). */
+const Eingabe = forwardRef<EingabeSteuerung, {
   platzhalter: string
   onStart?: () => void
   onSpeichern: (text: string, audio: { blob: Blob; endung: string } | null) => Promise<boolean>
   busy: boolean
   autoFokus?: React.MutableRefObject<HTMLTextAreaElement | null>
   kopf?: React.ReactNode
-}) {
+  schnell?: React.ReactNode
+}>(function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf, schnell }, steuerRef) {
   const [text, setText] = useState('')
   const [aufnahme, setAufnahme] = useState<Aufnahme | null>(null)
   const [diktat, setDiktat] = useState<Diktat | null>(null)
@@ -40,7 +54,17 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
   const eigen = useRef<HTMLTextAreaElement | null>(null)
   const feld = autoFokus ?? eigen
   const basis = useRef('')
+  const textRef = useRef('')
+  textRef.current = text
+  // aktueller Stand fuer Abbruch/Unmount (State ist in Callbacks oft veraltet)
+  const aufnahmeRef = useRef<Aufnahme | null>(null)
+  const diktatRef = useRef<Diktat | null>(null)
+  const startet = useRef(false)
+  const runde = useRef(0) // steigt bei jedem Start/Abbruch -> spaete getUserMedia-Antworten werden verworfen
   const laeuft = !!aufnahme || !!diktat
+
+  const setzeAufnahme = (a: Aufnahme | null) => { aufnahmeRef.current = a; setAufnahme(a) }
+  const setzeDiktat = (d: Diktat | null) => { diktatRef.current = d; setDiktat(d) }
 
   useEffect(() => {
     if (!laeuft) return
@@ -48,24 +72,38 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
     const iv = setInterval(() => setSek((Date.now() - t0) / 1000), 200)
     return () => clearInterval(iv)
   }, [laeuft])
-  useEffect(() => () => { aufnahme?.abbrechen() }, [aufnahme])
-  useEffect(() => () => { diktat?.abbrechen() }, [diktat])
+  // Seite verlassen: Mikro sofort frei
+  useEffect(() => () => { runde.current++; aufnahmeRef.current?.abbrechen(); diktatRef.current?.abbrechen() }, [])
 
   async function aufnahmeStarten() {
+    const meine = ++runde.current
+    startet.current = true
     try {
       setSek(0)
-      setAufnahme(await starteAufnahme())
+      const a = await starteAufnahme()
+      if (meine !== runde.current) { a.abbrechen(); return } // inzwischen abgebrochen
+      setzeAufnahme(a)
     } catch {
-      setFehler('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das Mikro der Tastatur nutzen.')
+      if (meine === runde.current) setFehler('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das Mikro der Tastatur nutzen.')
+    } finally {
+      if (meine === runde.current) startet.current = false
     }
   }
 
-  async function mikro() {
-    setFehler('')
-    // ---- Stopp
-    if (diktat) {
-      const d = diktat
-      setDiktat(null)
+  function abbruch() {
+    runde.current++
+    startet.current = false
+    aufnahmeRef.current?.abbrechen()
+    diktatRef.current?.abbrechen()
+    setzeAufnahme(null)
+    setzeDiktat(null)
+    setText(basis.current)
+  }
+
+  async function stoppen() {
+    const d = diktatRef.current
+    if (d) {
+      setzeDiktat(null)
       const gesagt = await d.stopp()
       const ganz = [basis.current.trim(), gesagt].filter(Boolean).join(' ')
       setText(ganz)
@@ -73,34 +111,56 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
       if (await onSpeichern(ganz, null)) setText('')
       return
     }
-    if (aufnahme) {
-      const a = aufnahme
-      setAufnahme(null)
+    const a = aufnahmeRef.current
+    if (a) {
+      setzeAufnahme(null)
       const r = await a.stopp()
       if (r.sekunden < 0.6 || r.blob.size < 1500) { setFehler('Zu kurz – Mikro antippen, sprechen, nochmal antippen.'); return }
-      if (await onSpeichern(text, { blob: r.blob, endung: r.endung })) setText('')
+      if (await onSpeichern(textRef.current, { blob: r.blob, endung: r.endung })) setText('')
       return
     }
-    // ---- Start
+    // Aufnahme startet noch (Mikro-Freigabe offen) -> nichts zu merken
+    if (startet.current) abbruch()
+  }
+
+  function starten() {
+    if (diktatRef.current || aufnahmeRef.current || startet.current) return
+    setFehler('')
     onStart?.()
-    if (!diktatMoeglich()) { await aufnahmeStarten(); return }
-    basis.current = text
+    basis.current = textRef.current
+    if (!diktatMoeglich()) { aufnahmeStarten(); return }
+    const meine = ++runde.current
     setSek(0)
     try {
       const d = starteDiktat(
-        (t) => setText([basis.current.trim(), t].filter(Boolean).join(' ')),
+        (t) => { if (meine === runde.current) setText([basis.current.trim(), t].filter(Boolean).join(' ')) },
         () => {
+          if (meine !== runde.current) return
           // Spracherkennung laeuft hier nicht (z. B. Home-Bildschirm-App) -> aufnehmen, Mac schreibt um
-          setDiktat(null)
+          setzeDiktat(null)
           setText(basis.current)
           aufnahmeStarten()
         },
       )
-      setDiktat(d)
+      setzeDiktat(d)
     } catch {
-      await aufnahmeStarten()
+      aufnahmeStarten()
     }
   }
+
+  async function mikro() {
+    setFehler('')
+    if (diktatRef.current || aufnahmeRef.current || startet.current) await stoppen()
+    else starten()
+  }
+
+  useImperativeHandle(steuerRef, () => ({
+    aktiv: () => !!diktatRef.current || !!aufnahmeRef.current || startet.current,
+    starte: starten,
+    fertig: stoppen,
+    abbruch,
+  }))
+
   async function speichern() {
     if (!text.trim()) return
     if (await onSpeichern(text, null)) { setText(''); feld.current?.blur() }
@@ -130,17 +190,13 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
           }}
         />
       )}
+      {!laeuft && schnell}
       <div className="sr-eingabe-fuss">
         {diktat && <span className="sr-hinweis sr-hoert"><span className="sr-punkt" /> Hört zu {zeit(sek)} – Mikro antippen zum Merken</span>}
         {fehler && <span className="sr-hinweis">{fehler}</span>}
-        {laeuft && (
-          <button className="btn btn-sm" onClick={() => {
-            aufnahme?.abbrechen(); diktat?.abbrechen()
-            setAufnahme(null); setDiktat(null); setText(basis.current)
-          }}><X size={14} />Verwerfen</button>
-        )}
+        {laeuft && <button className="btn btn-sm" onClick={abbruch}><X size={14} />Verwerfen</button>}
         {(diktatMoeglich() || aufnahmeMoeglich()) && (
-          <button className={`sr-mikro ${laeuft ? 'an' : ''}`} onClick={mikro} disabled={busy} aria-label={laeuft ? 'Fertig gesprochen' : 'Einsprechen'} title={laeuft ? 'Fertig – merken' : 'Einsprechen'}>
+          <button className={`sr-mikro ${laeuft ? 'an' : ''}`} onClick={(e) => { e.currentTarget.blur(); mikro() }} disabled={busy} aria-label={laeuft ? 'Fertig gesprochen' : 'Einsprechen'} title={laeuft ? 'Fertig – merken' : 'Einsprechen'}>
             {laeuft ? <Square size={18} fill="currentColor" /> : <Mic size={20} />}
           </button>
         )}
@@ -148,14 +204,15 @@ function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf }: {
       </div>
     </div>
   )
-}
+})
 
-const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoeschen, onAendern }: {
+const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoeschen, onAendern, onMerken }: {
   k: Kommentar
   jetzt: boolean
   onSpringe: (k: Kommentar) => void
   onLoeschen: (k: Kommentar) => void
   onAendern: (k: Kommentar, text: string) => void
+  onMerken?: (k: Kommentar) => void
 }) {
   const [bearbeiten, setBearbeiten] = useState(false)
   const [text, setText] = useState(k.text)
@@ -185,11 +242,51 @@ const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoe
           {k.vorschau_version ? ` · v${k.vorschau_version}` : ''}
         </small>
       </div>
+      {onMerken && !bearbeiten && !umschreiben && k.text.trim() && <button className="sr-k-weg" onClick={() => onMerken(k)} title="Für alle Videos der Serie merken"><Bookmark size={14} /></button>}
       {!k.erledigt && !bearbeiten && !umschreiben && <button className="sr-k-weg" onClick={() => setBearbeiten(true)} title="Bearbeiten"><Pencil size={14} /></button>}
       {!k.erledigt && <button className="sr-k-weg" onClick={() => onLoeschen(k)} title="Löschen"><Trash2 size={14} /></button>}
     </div>
   )
 })
+
+/** "Für alle Videos der Serie merken": Text, für wen, automatisch mitgeben, Vorbild. */
+function MerkPanel({ k, video, onMerken, onZu }: {
+  k: Kommentar
+  video: Video
+  onMerken: (g: { text: string; serie: string | null; automatisch: boolean; vorbild: boolean }) => Promise<void>
+  onZu: () => void
+}) {
+  const serie = serieVon(video.title)
+  const [text, setText] = useState(k.text.trim())
+  const [nurSerie, setNurSerie] = useState(!!serie)
+  const [automatisch, setAutomatisch] = useState(true)
+  const [vorbild, setVorbild] = useState(true)
+  const [laeuft, setLaeuft] = useState(false)
+  const kunde = video.clients?.name ?? 'Kunde'
+  return (
+    <div className="sr-merk">
+      <div className="sr-liste-kopf"><h3><Bookmark size={15} /> Korrektur merken</h3><button className="sr-k-weg" onClick={onZu} aria-label="Schließen"><X size={16} /></button></div>
+      <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="sr-merk-wahl">
+        {serie && <button className={`sr-mini ${nurSerie ? 'an' : ''}`} onClick={() => setNurSerie(true)}>Serie „{serie}“</button>}
+        <button className={`sr-mini ${!nurSerie ? 'an' : ''}`} onClick={() => setNurSerie(false)}>Alle Videos von {kunde}</button>
+      </div>
+      <label className="sr-merk-haken"><input type="checkbox" checked={automatisch} onChange={(e) => setAutomatisch(e.target.checked)} />
+        Bei der nächsten Korrektur jedes Videos automatisch mitschicken</label>
+      <label className="sr-merk-haken"><input type="checkbox" checked={vorbild} onChange={(e) => setVorbild(e.target.checked)} />
+        Dieses Video als Vorbild ({k.allgemein ? 'ganzes Video' : `bei ${zeit(k.sekunde)}`})</label>
+      <p className="muted sr-merk-info">Die anderen Videos werden nicht sofort neu geschnitten. Die Vorgabe geht erst mit, wenn du dort Korrekturen abschickst. Außerdem erscheint sie als Schnellauswahl.</p>
+      <div className="sr-aktionen">
+        <button className="btn" onClick={onZu}>Abbrechen</button>
+        <button className="btn btn-primary" disabled={!text.trim() || laeuft} onClick={async () => {
+          setLaeuft(true)
+          await onMerken({ text: text.trim(), serie: nurSerie ? serie : null, automatisch, vorbild })
+          setLaeuft(false)
+        }}><Bookmark size={16} />Merken</button>
+      </div>
+    </div>
+  )
+}
 
 function finalText(a: Auftrag): { text: string; art: 'laeuft' | 'fehler' | 'info' } | null {
   if (a.status === 'erledigt') return { text: 'Final liegt in „3 Zum Posten“, Arbeitsordner ist im Archiv.', art: 'info' }
@@ -226,6 +323,9 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const { memberId } = useIdentity()
   const ref = useRef<HTMLVideoElement>(null)
   const textFeld = useRef<HTMLTextAreaElement | null>(null)
+  const haupt = useRef<EingabeSteuerung | null>(null)
+  const letzteLeertaste = useRef(0)
+  const weiterNach = useRef(0) // Zaehler: Doppel-Leertaste verhindert das Weiterspielen nach dem Merken
 
   const [video, setVideo] = useState<Video | null>(null)
   const [dateien, setDateien] = useState<Eintrag[]>([])
@@ -250,6 +350,10 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const [zeigeErledigt, setZeigeErledigt] = useState(false)
   const [hinweis, setHinweis] = useState('')
   const [busy, setBusy] = useState(false)
+  const [vorgaben, setVorgaben] = useState<Vorgabe[]>([])
+  const [vorgabenErledigt, setVorgabenErledigt] = useState<Set<string>>(new Set())
+  const [abgewaehlt, setAbgewaehlt] = useState<Set<string>>(new Set())
+  const [merkeK, setMerkeK] = useState<Kommentar | null>(null)
   const tag = heuteIso()
 
   // ---------- Laden
@@ -297,6 +401,17 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     if (!id) return
     setAuftrag(await daten.ladeAuftrag(id))
   }, [id, daten])
+
+  const clientId = video?.client_id
+  const ladeVorgaben = useCallback(async () => {
+    if (!id || !clientId) return
+    try {
+      const r = await daten.ladeVorgaben(clientId, id)
+      setVorgaben(r.vorgaben)
+      setVorgabenErledigt(new Set(r.erledigt))
+    } catch { /* Vorgaben sind Zusatz – Player laeuft auch ohne */ }
+  }, [id, clientId, daten])
+  useEffect(() => { ladeVorgaben() }, [ladeVorgaben])
 
   // Live: Korrekturen (Whisper-Text), Auftrag, neue Vorschau
   useEffect(() => {
@@ -394,23 +509,64 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     return best
   }, [mitZeit, t])
 
+  const offen_vorgaben = useMemo(() => (video ? offeneVorgaben(vorgaben, vorgabenErledigt, video) : []), [vorgaben, vorgabenErledigt, video])
+  const mitgehende = offen_vorgaben.filter((g) => !abgewaehlt.has(g.id))
+  const schnellwahl = useMemo(() => (video ? vorgaben.filter((g) => vorgabePasst(g, video)).slice(0, 8) : []), [vorgaben, video])
+  const nochOffen = neu.length + mitgehende.length
+
   async function abschicken() {
-    if (!video || !neu.length) return
+    if (!video || !nochOffen) return
     if (wartetAufText && !confirm('Eine Sprachnachricht wird noch umgeschrieben. Trotzdem jetzt abschicken?')) return
     setBusy(true)
     const kunde = video.clients?.name ?? 'Kunde'
-    const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, neu)
+    const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, neu) + vorgabenText(mitgehende)
     let a: Auftrag
-    try { a = await daten.abschicken(video, zettel, neu.map((k) => k.id)) } catch (e) { setBusy(false); setHinweis((e as Error).message); return }
+    try { a = await daten.abschicken(video, zettel, neu.map((k) => k.id), mitgehende.map((g) => g.id)) } catch (e) { setBusy(false); setHinweis((e as Error).message); return }
     setVideo({ ...video, produktion_stufe: 'feinschliff' })
     setAuftrag(a)
     setBusy(false)
     ladeKommentare()
+    ladeVorgaben()
   }
+
+  async function merken(g: { text: string; serie: string | null; automatisch: boolean; vorbild: boolean }) {
+    if (!video || !merkeK) return
+    try {
+      await daten.merkeVorgabe({
+        client_id: video.client_id, serie: g.serie, text: g.text, automatisch: g.automatisch,
+        referenz_video_id: g.vorbild ? video.id : null,
+        referenz_sekunde: g.vorbild && !merkeK.allgemein ? Number(merkeK.sekunde.toFixed(2)) : null,
+      })
+      setMerkeK(null)
+      setHinweis(g.automatisch ? 'Gemerkt – geht bei der nächsten Korrektur der anderen Videos automatisch mit.' : 'Gemerkt – steht jetzt in der Schnellauswahl.')
+      ladeVorgaben()
+    } catch (e) { setHinweis((e as Error).message) }
+  }
+
+  async function vorgabeNichtHier(g: Vorgabe) {
+    if (!id) return
+    try { await daten.vorgabeUeberspringen(g.id, id); ladeVorgaben() } catch (e) { setHinweis((e as Error).message) }
+  }
+  async function vorgabeBeenden(g: Vorgabe) {
+    if (!confirm(`Vorgabe „${g.text.slice(0, 60)}“ für alle Videos beenden?`)) return
+    try { await daten.vorgabeBeenden(g.id); ladeVorgaben() } catch (e) { setHinweis((e as Error).message) }
+  }
+
+  const schnellKnoepfe = (allgemein: boolean) => schnellwahl.length > 0 && (
+    <div className="sr-schnell" aria-label="Gemerkte Korrekturen">
+      {schnellwahl.map((g) => (
+        <button key={g.id} className="sr-schnell-chip" title={vorgabeKurz(g)} disabled={busy}
+          onClick={() => { if (!allgemein) merkeStelle(); speichere(vorgabeKurz(g), null, allgemein) }}>
+          <Bookmark size={12} />{g.text.length > 42 ? g.text.slice(0, 40) + ' …' : g.text}
+        </button>
+      ))}
+    </div>
+  )
 
   async function freigeben() {
     if (!video) return
     if (neu.length && !confirm(`${neu.length} Korrekturen sind noch nicht abgeschickt. Trotzdem freigeben?`)) return
+    if (!neu.length && mitgehende.length && !confirm(`${mitgehende.length} Serien-Vorgabe(n) wurden bei diesem Video noch nicht umgesetzt. Trotzdem freigeben?`)) return
     try { await daten.freigeben(video, memberId) } catch (e) { setHinweis((e as Error).message); return }
     if (demoId) setVideo({ ...video, produktion_stufe: 'fertig' })
     else navigate('/schnitt')
@@ -424,12 +580,42 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     ladeAuftrag()
   }
 
-  // ---------- Tastatur (Laptop)
+  // ---------- Tastatur (PC)
+  // Leertaste: laeuft das Video -> stoppen + Mikro an dieser Stelle. Nochmal -> Korrektur
+  // merken + weiterspielen. Zweimal schnell (< 300 ms) -> nur stoppen, Mikro abbrechen.
+  function leertaste() {
+    const jetzt = performance.now()
+    const doppelt = jetzt - letzteLeertaste.current < 300
+    letzteLeertaste.current = doppelt ? 0 : jetzt
+    const ein = haupt.current
+    if (doppelt) {
+      weiterNach.current++
+      ein?.abbruch()
+      pause()
+      return
+    }
+    if (ein?.aktiv()) {
+      const meine = ++weiterNach.current
+      ein.fertig().then(() => { if (meine === weiterNach.current) ref.current?.play().catch(() => {}) })
+      return
+    }
+    const el = ref.current
+    if (el && !el.paused) { merkeStelle(); ein?.starte(); return }
+    el?.play().catch(() => {})
+  }
+
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      const tagName = (e.target as HTMLElement)?.tagName
-      if (tagName === 'TEXTAREA' || tagName === 'INPUT') return
-      if (e.key === ' ') { e.preventDefault(); umschalten() }
+      const ziel = e.target as HTMLElement | null
+      const tagName = ziel?.tagName
+      const schreibt = (tagName === 'TEXTAREA' && !(ziel as HTMLTextAreaElement).readOnly) || tagName === 'INPUT' || tagName === 'SELECT' || ziel?.isContentEditable
+      if (schreibt) return
+      if (e.key === ' ') {
+        e.preventDefault()
+        if (e.repeat) return
+        if (tagName === 'BUTTON') ziel?.blur()
+        leertaste()
+      }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) - 2) }
       else if (e.key === 'ArrowRight') { e.preventDefault(); springe((ref.current?.currentTime ?? 0) + 2) }
       else if (e.key === 'c' || e.key === 'k') { e.preventDefault(); merkeStelle(); textFeld.current?.focus() }
@@ -528,6 +714,8 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
 
         <div className="sr-seite">
           <Eingabe
+            ref={haupt}
+            schnell={schnellKnoepfe(false)}
             platzhalter={spielt ? 'Anhalten und sagen oder schreiben, was nicht passt' : `Was passt bei ${zeit(markerZeit)} nicht?`}
             onStart={merkeStelle}
             onSpeichern={(text, audio) => speichere(text, audio, false)}
@@ -543,30 +731,48 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
           />
           {hinweis && <p className="sr-hinweis sr-hinweis-frei">{hinweis}</p>}
 
+          {merkeK && video && <MerkPanel key={merkeK.id} k={merkeK} video={video} onMerken={merken} onZu={() => setMerkeK(null)} />}
+
+          {offen_vorgaben.length > 0 && (
+            <div className="sr-liste sr-vorgaben">
+              <div className="sr-liste-kopf"><h3><Layers size={15} /> Serien-Vorgaben</h3><span>gehen mit der nächsten Korrektur mit</span></div>
+              {offen_vorgaben.map((g) => (
+                <div key={g.id} className={`sr-vorgabe ${abgewaehlt.has(g.id) ? 'aus' : ''}`}>
+                  <label>
+                    <input type="checkbox" checked={!abgewaehlt.has(g.id)} onChange={() => setAbgewaehlt((x) => { const n = new Set(x); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n })} />
+                    <span>{vorgabeKurz(g)}<small>{g.serie ? `Serie „${g.serie}“` : `alle Videos von ${video.clients?.name ?? 'Kunde'}`}</small></span>
+                  </label>
+                  <button className="sr-mini" onClick={() => vorgabeNichtHier(g)} title="Für dieses Video nicht">Nicht hier</button>
+                  <button className="sr-k-weg" onClick={() => vorgabeBeenden(g)} title="Vorgabe für alle Videos beenden"><Trash2 size={14} /></button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="sr-liste">
             <div className="sr-liste-kopf"><h3>Korrekturen</h3><span>{mitZeit.length} mit Zeit{neu.length ? ` · ${neu.length} neu` : ''}</span></div>
             {mitZeit.length === 0 && <p className="muted sr-leer">Noch nichts. Anhalten, Mikro antippen, sagen was nicht passt, weiterschauen.</p>}
-            {mitZeit.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
+            {mitZeit.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
           </div>
 
           <div className="sr-liste">
             <div className="sr-liste-kopf"><h3>Allgemein</h3><span>Ton, Musik, Tempo …</span></div>
-            {allgemeine.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
+            {allgemeine.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
             <div className="sr-allgemein-eingabe">
-              <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio) => speichere(text, audio, true)} busy={busy} />
+              <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio) => speichere(text, audio, true)} busy={busy} schnell={schnellKnoepfe(true)} />
             </div>
           </div>
 
           {erledigte.length > 0 && (
             <div className="sr-liste">
               <button className="sr-erl-knopf" onClick={() => setZeigeErledigt((x) => !x)}>{zeigeErledigt ? 'Erledigte ausblenden' : `${erledigte.length} erledigt (frühere Runden)`}</button>
-              {zeigeErledigt && erledigte.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} />)}
+              {zeigeErledigt && erledigte.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
             </div>
           )}
 
           <div className="sr-aktionen">
-            <button className="btn btn-primary" onClick={abschicken} disabled={!neu.length || busy}>
-              <Send size={16} />{neu.length ? `Korrektur abschicken (${neu.length})` : 'Nichts Neues'}
+            <button className="btn btn-primary" onClick={abschicken} disabled={!nochOffen || busy}>
+              <Send size={16} />{nochOffen ? `Korrektur abschicken (${neu.length}${mitgehende.length ? ` + ${mitgehende.length} Vorgabe${mitgehende.length > 1 ? 'n' : ''}` : ''})` : 'Nichts Neues'}
             </button>
             {finalHaengt ? (
               <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu starten</button>

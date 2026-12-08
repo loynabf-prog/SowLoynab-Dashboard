@@ -1,7 +1,7 @@
 // Nur DEV: Demo-Daten fuer den Korrektur-Player (/vorschau/schnitt) -- in-memory,
 // "Whisper" antwortet nach 1,5 s, der Auftrag laeuft in ein paar Sekunden durch.
 // Video: public/.vorschau-demo/demo.mp4 (nicht im Repo; sonst schwarzes Bild).
-import type { Kommentar } from '../lib/schnitt'
+import type { Kommentar, Vorgabe } from '../lib/schnitt'
 import type { SAuftrag, SchnittDaten, SVideo } from '../lib/schnittDaten'
 
 export function baueSchnittDemo(): SchnittDaten {
@@ -12,6 +12,11 @@ export function baueSchnittDemo(): SchnittDaten {
   }
   let kommentare: Kommentar[] = []
   let auftrag: SAuftrag | null = null
+  let vorgaben: Vorgabe[] = [{
+    id: 'g-demo', client_id: 'k1', serie: 'MHZ S1', text: 'Klavier-Grundsound schneller und mit mehr Druck', referenz_video_id: 'andere', referenz_sekunde: 8,
+    automatisch: true, created_at: new Date().toISOString(), referenz: { title: 'MHZ S1 – Biano', dropbox_pfad: '/Sow & Loynab Media/2 In Arbeit/Das Licht - Biano', archiv_pfad: null },
+  }]
+  const erledigt = new Set<string>()
   const hoerer = new Set<{ kommentare: () => void; auftrag: () => void; video: () => void }>()
   const melde = (was: 'kommentare' | 'auftrag' | 'video') => hoerer.forEach((h) => h[was]())
   ;(window as unknown as { __schnittDemo: unknown }).__schnittDemo = { get kommentare() { return kommentare }, get auftrag() { return auftrag }, get video() { return video } }
@@ -29,7 +34,14 @@ export function baueSchnittDemo(): SchnittDaten {
     },
     async aendereText(id, text) { kommentare = kommentare.map((k) => (k.id === id ? { ...k, text } : k)) },
     async loesche(k) { kommentare = kommentare.filter((x) => x.id !== k.id) },
-    async abschicken(_v, zettel, ids) {
+    async ladeVorgaben() { return { vorgaben: [...vorgaben], erledigt: [...erledigt] } },
+    async merkeVorgabe(g) {
+      vorgaben = [{ ...g, id: crypto.randomUUID(), created_at: new Date().toISOString(), referenz: g.referenz_video_id ? { title: video.title, dropbox_pfad: video.dropbox_pfad, archiv_pfad: null } : null }, ...vorgaben]
+    },
+    async vorgabeUeberspringen(id) { erledigt.add(id) },
+    async vorgabeBeenden(id) { vorgaben = vorgaben.filter((g) => g.id !== id) },
+    async abschicken(_v, zettel, ids, vorgabeIds = []) {
+      vorgabeIds.forEach((g) => erledigt.add(g))
       console.log('[Demo] Auftrag an den Schnitt-Chat:\n' + zettel)
       auftrag = { id: crypto.randomUUID(), status: 'uebergeben', chat_status: 'wartet', chat_weg: null, notiz: zettel, created_at: new Date().toISOString() }
       kommentare = kommentare.map((k) => (ids.includes(k.id) ? { ...k, aenderung_id: auftrag!.id } : k))

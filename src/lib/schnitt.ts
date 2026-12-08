@@ -131,3 +131,61 @@ export async function vorschauDateien(ordner: string[]): Promise<Eintrag[]> {
   const punkte = (e: Eintrag) => (/vorschau|preview/i.test(e.name) ? 1 : 0)
   return alle.sort((a, b) => punkte(b) - punkte(a) || (b.geaendert ?? '').localeCompare(a.geaendert ?? ''))
 }
+
+// ---------- Gemerkte Korrekturen / Serien-Vorgaben (0095, 08.12.2026)
+
+export interface Vorgabe {
+  id: string
+  client_id: string
+  /** Titel-Praefix der Serie (z. B. "MHZ S1"); null = alle Videos des Kunden */
+  serie: string | null
+  text: string
+  referenz_video_id: string | null
+  referenz_sekunde: number | null
+  automatisch: boolean
+  created_at: string
+  referenz?: { title: string | null; dropbox_pfad: string | null; archiv_pfad: string | null } | null
+}
+
+/** Serie aus dem Titel: alles vor " – " / " - " (z. B. "MHZ S1 – Sulti Kebab" -> "MHZ S1"). */
+export function serieVon(titel: string | null | undefined): string | null {
+  const m = (titel ?? '').match(/^(.+?)\s+[–—-]\s+\S/)
+  const s = m?.[1]?.trim()
+  return s && s.length >= 2 ? s : null
+}
+
+/** Gilt die Vorgabe fuer dieses Video? (gleicher Kunde, Serie passt oder gilt fuer alle) */
+export function vorgabePasst(g: Pick<Vorgabe, 'client_id' | 'serie'>, v: { client_id: string; title: string | null }): boolean {
+  if (g.client_id !== v.client_id) return false
+  if (!g.serie) return true
+  return serieVon(v.title)?.toLowerCase() === g.serie.toLowerCase()
+}
+
+/** Automatische Vorgaben, die bei der naechsten Korrektur dieses Videos mitgehen. */
+export function offeneVorgaben(alle: Vorgabe[], schonErledigt: Set<string>, v: { id: string; client_id: string; title: string | null }): Vorgabe[] {
+  return alle.filter((g) => g.automatisch && g.referenz_video_id !== v.id && !schonErledigt.has(g.id) && vorgabePasst(g, v))
+}
+
+/** Kurzer Text fuer die Schnellauswahl / Korrektur ("…, so wie in „Biano“ bei 0:12"). */
+export function vorgabeKurz(g: Vorgabe): string {
+  const ref = g.referenz?.title ? ` – Vorbild: „${g.referenz.title}“${g.referenz_sekunde != null ? ` bei ${zeit(Number(g.referenz_sekunde))}` : ''}` : ''
+  return `${g.text.trim()}${ref}`
+}
+
+/** Abschnitt fuer den Korrektur-Zettel an den Schnitt-Chat. */
+export function vorgabenText(liste: Vorgabe[]): string {
+  if (!liste.length) return ''
+  const einzeilig = (x: string) => x.replace(/[\r\n]+/g, ' ').trim()
+  const zeilen = liste.map((g) => {
+    // Nur den Ordnernamen (direkt in "2 In Arbeit"); den echten Pfad prueft der Mac-Dienst selbst.
+    const name = braucheFinal(g.referenz?.dropbox_pfad) ? g.referenz!.dropbox_pfad!.slice(IN_ARBEIT.length).replace(/\/+$/, '') : null
+    const vorbild = g.referenz?.title
+      ? `\n  Vorbild: Video „${einzeilig(g.referenz.title)}“${g.referenz_sekunde != null ? ` bei ${zeit(Number(g.referenz_sekunde))}` : ''}${name ? `\n  Vorbild-Ordner: ${einzeilig(name)}` : ''}`
+      : ''
+    return `• ${einzeilig(g.text)}${vorbild}`
+  })
+  return '\n\n' + [
+    `Serien-Vorgaben (gelten für ${liste.some((g) => g.serie) ? 'die ganze Serie' : 'alle Videos des Kunden'} – Stil übernehmen, aber an dieses Video und seine Höhepunkte anpassen):`,
+    ...zeilen,
+  ].join('\n')
+}

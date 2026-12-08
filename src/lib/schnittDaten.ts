@@ -2,7 +2,7 @@
 // supabaseDaten (echt) und eine Demo in src/vorschau (lokal ohne Login testen).
 
 import { supabase } from './supabase'
-import { braucheFinal, type Kommentar } from './schnitt'
+import { braucheFinal, type Kommentar, type Vorgabe } from './schnitt'
 
 export interface SVideo {
   id: string
@@ -36,6 +36,10 @@ export interface SAuftrag {
 export type NeueKorrektur = Pick<Kommentar, 'video_id' | 'datei' | 'sekunde' | 'bis_sekunde' | 'x' | 'y' | 'text' | 'member_id'> &
   Required<Pick<Kommentar, 'allgemein' | 'standbild' | 'audio_pfad' | 'transkript_status' | 'vorschau_version'>>
 
+export type NeueVorgabe = Pick<Vorgabe, 'client_id' | 'serie' | 'text' | 'referenz_video_id' | 'referenz_sekunde' | 'automatisch'>
+
+const VORGABE_FELDER = 'id, client_id, serie, text, referenz_video_id, referenz_sekunde, automatisch, created_at, referenz:videos(title, dropbox_pfad, archiv_pfad)'
+
 export interface SchnittDaten {
   ladeVideo(id: string): Promise<SVideo | null>
   vorschauLink(pfad: string): Promise<string | null>
@@ -47,8 +51,13 @@ export interface SchnittDaten {
   neueKorrektur(k: NeueKorrektur): Promise<void>
   aendereText(id: string, text: string): Promise<void>
   loesche(k: Kommentar): Promise<void>
-  abschicken(v: SVideo, zettel: string, kommentarIds: string[]): Promise<SAuftrag>
+  abschicken(v: SVideo, zettel: string, kommentarIds: string[], vorgabeIds?: string[]): Promise<SAuftrag>
   freigeben(v: SVideo, memberId: string | null): Promise<void>
+  /** Gemerkte Korrekturen des Kunden + welche davon dieses Video schon bekommen/uebersprungen hat (0095). */
+  ladeVorgaben(clientId: string, videoId: string): Promise<{ vorgaben: Vorgabe[]; erledigt: string[] }>
+  merkeVorgabe(g: NeueVorgabe): Promise<void>
+  vorgabeUeberspringen(vorgabeId: string, videoId: string): Promise<void>
+  vorgabeBeenden(vorgabeId: string): Promise<void>
   /** Final nochmal anstossen (z. B. nach einem Fehler oder einer Freigabe aus einer alten App-Version). */
   finalNeu(v: SVideo): Promise<void>
 }
@@ -105,12 +114,18 @@ export const supabaseDaten: SchnittDaten = {
     pruefe(await supabase.from('video_kommentare').delete().eq('id', k.id))
     if (k.audio_pfad) await supabase.storage.from('schnitt-sprache').remove([k.audio_pfad])
   },
-  async abschicken(v, zettel, kommentarIds) {
+  async abschicken(v, zettel, kommentarIds, vorgabeIds = []) {
     const a = pruefe(await supabase.from('video_aenderungen').insert({
       video_id: v.id, client_id: v.client_id, art: 'aenderung', status: 'uebergeben',
       ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: zettel,
     }).select(AUFTRAG_FELDER).single()) as SAuftrag
-    pruefe(await supabase.from('video_kommentare').update({ aenderung_id: a.id }).in('id', kommentarIds))
+    if (kommentarIds.length) pruefe(await supabase.from('video_kommentare').update({ aenderung_id: a.id }).in('id', kommentarIds))
+    if (vorgabeIds.length) {
+      pruefe(await supabase.from('schnitt_vorgabe_videos').upsert(
+        vorgabeIds.map((g) => ({ vorgabe_id: g, video_id: v.id, status: 'mitgegeben', aenderung_id: a.id })),
+        { onConflict: 'vorgabe_id,video_id' },
+      ))
+    }
     pruefe(await supabase.from('videos').update({ produktion_stufe: 'feinschliff' }).eq('id', v.id))
     return a
   },
@@ -119,6 +134,25 @@ export const supabaseDaten: SchnittDaten = {
       produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
     }).eq('id', v.id))
     // Den Final-Auftrag legt die Datenbank an (Trigger 0094), damit auch alte App-Versionen ihn ausloesen.
+  },
+  async ladeVorgaben(clientId, videoId) {
+    const [g, e] = await Promise.all([
+      supabase.from('schnitt_vorgaben').select(VORGABE_FELDER).eq('client_id', clientId).is('deleted_at', null).order('created_at', { ascending: false }),
+      supabase.from('schnitt_vorgabe_videos').select('vorgabe_id').eq('video_id', videoId),
+    ])
+    return {
+      vorgaben: ((g.data ?? []) as unknown as Vorgabe[]).map((x) => ({ ...x, referenz_sekunde: x.referenz_sekunde == null ? null : Number(x.referenz_sekunde) })),
+      erledigt: ((e.data ?? []) as { vorgabe_id: string }[]).map((x) => x.vorgabe_id),
+    }
+  },
+  async merkeVorgabe(g) {
+    pruefe(await supabase.from('schnitt_vorgaben').insert(g))
+  },
+  async vorgabeUeberspringen(vorgabeId, videoId) {
+    pruefe(await supabase.from('schnitt_vorgabe_videos').upsert({ vorgabe_id: vorgabeId, video_id: videoId, status: 'uebersprungen' }, { onConflict: 'vorgabe_id,video_id' }))
+  },
+  async vorgabeBeenden(vorgabeId) {
+    pruefe(await supabase.from('schnitt_vorgaben').update({ deleted_at: new Date().toISOString() }).eq('id', vorgabeId))
   },
   async finalNeu(v) {
     if (!braucheFinal(v.dropbox_pfad)) throw new Error('Ordner liegt nicht in „2 In Arbeit“ – Final kann nicht starten.')

@@ -28,21 +28,35 @@ export interface Aufnahme {
 export async function starteAufnahme(): Promise<Aufnahme> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
   const typ = audioTyp()
-  const rec = new MediaRecorder(stream, typ.mime ? { mimeType: typ.mime } : undefined)
+  // Mikro immer komplett freigeben (alle Spuren stoppen): sonst bleiben Bluetooth-
+  // Kopfhoerer im Telefon-Modus mit schlechtem Ton haengen.
+  let frei = false
+  const freigeben = () => { if (frei) return; frei = true; stream.getTracks().forEach((t) => { try { t.stop() } catch { /* schon aus */ } }) }
+  let rec: MediaRecorder
+  try {
+    rec = new MediaRecorder(stream, typ.mime ? { mimeType: typ.mime } : undefined)
+  } catch (e) {
+    freigeben()
+    throw e
+  }
   const teile: Blob[] = []
   const start = Date.now()
   rec.ondataavailable = (e) => { if (e.data.size) teile.push(e.data) }
   rec.start(250)
-  const ende = () => stream.getTracks().forEach((t) => t.stop())
   return {
     stopp: () => new Promise((resolve) => {
-      rec.onstop = () => {
-        ende()
+      let fertig = false
+      const ergebnis = () => {
+        if (fertig) return
+        fertig = true
+        freigeben()
         resolve({ blob: new Blob(teile, { type: rec.mimeType || typ.mime || 'audio/webm' }), endung: typ.endung, sekunden: (Date.now() - start) / 1000 })
       }
-      rec.stop()
+      rec.onstop = ergebnis
+      try { rec.stop() } catch { ergebnis() }
+      setTimeout(ergebnis, 2000) // Notfall, falls onstop nie kommt
     }),
-    abbrechen: () => { try { rec.stop() } catch { /* egal */ } ende() },
+    abbrechen: () => { try { if (rec.state !== 'inactive') rec.stop() } catch { /* egal */ } freigeben() },
   }
 }
 
@@ -133,7 +147,11 @@ export function starteDiktat(onText: (text: string) => void, onFehler: (grund: s
     }
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return
-      if (!gehoert) { aktiv = false; onFehler(e.error) }
+      if (!gehoert || e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') {
+        aktiv = false
+        try { rec.abort() } catch { /* egal */ }
+        if (!gehoert) onFehler(e.error)
+      }
     }
     rec.onend = () => {
       // Chrome/Safari beenden nach Pausen von selbst -> weiterhoeren, bis Fassie stoppt
@@ -152,7 +170,7 @@ export function starteDiktat(onText: (text: string) => void, onFehler: (grund: s
     stopp: () => new Promise((resolve) => {
       aktiv = false
       // Safari liefert die letzten Woerter manchmal erst nach stop(); kurz warten, dann trotzdem fertig
-      const notfall = setTimeout(() => { ende = null; resolve(ganz()) }, 1500)
+      const notfall = setTimeout(() => { ende = null; try { rec.abort() } catch { /* egal */ } resolve(ganz()) }, 1500)
       ende = (t) => { clearTimeout(notfall); resolve(t) }
       try { rec.stop() } catch { clearTimeout(notfall); resolve(ganz()) }
     }),

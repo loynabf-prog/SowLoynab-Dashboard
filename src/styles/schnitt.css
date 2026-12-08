@@ -138,3 +138,21 @@
 /* Diktat (08.12.2026): Feld zeigt live, was gesagt wird */
 .sr-diktat { border-color: var(--rot) !important; background: color-mix(in srgb, var(--rot) 5%, transparent); }
 .sr-hoert { display: inline-flex; align-items: center; gap: 6px; color: var(--rot); margin-right: auto; }
+
+/* Gemerkte Korrekturen / Serien-Vorgaben (08.12.2026) */
+.sr-merk { background: var(--card, #fff); border: 1px solid var(--glut); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sr-merk h3 { display: inline-flex; align-items: center; gap: 6px; }
+.sr-merk-wahl { display: flex; flex-wrap: wrap; gap: 6px; }
+.sr-merk-haken { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.sr-merk-haken input { margin-top: 3px; }
+.sr-merk-info { font-size: 12.5px; margin: 0; }
+.sr-vorgaben h3 { display: inline-flex; align-items: center; gap: 6px; }
+.sr-vorgabe { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 0.5px solid var(--sep); }
+.sr-vorgabe label { flex: 1; display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.sr-vorgabe label input { margin-top: 3px; }
+.sr-vorgabe small { display: block; color: var(--text-2, #888); font-size: 12px; }
+.sr-vorgabe.aus label span { opacity: .45; text-decoration: line-through; }
+.sr-schnell { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.sr-schnell::-webkit-scrollbar { display: none; }
+.sr-schnell-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; border: 0.5px solid var(--sep); background: var(--bg, #f6f6f6); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.sr-schnell-chip:disabled { opacity: .5; }
