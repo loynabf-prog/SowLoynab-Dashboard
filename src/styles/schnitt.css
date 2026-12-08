@@ -183,6 +183,7 @@
 .sr-eingabe-fuss .sr-hinweis { flex: 1 1 160px; min-width: 0; }
 .sr-aktionen { flex-wrap: wrap; }
 .sr-aktionen .btn { flex: 1 1 160px; min-width: 0; white-space: normal; text-align: center; }
+.sr-vorgabe { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+.sr-vorgabe label { min-width: 0; flex: 1 1 100%; overflow-wrap: anywhere; }
 .sr-vorgabe .sr-mini, .sr-vorgabe .sr-k-weg { flex: none; }
-.sr-vorgabe label { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
 .sr-schnell-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

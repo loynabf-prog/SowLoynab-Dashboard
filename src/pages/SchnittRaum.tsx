@@ -466,22 +466,37 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
       ladeQuelle(video)
       return
     }
-    if (versuche.current < 2) {
-      versuche.current = 2
-      setStumm(true)
-      setSpielFehler('')
-      el.muted = true
-      el.load()
-      return
-    }
+    if (versuche.current < 2) { ohneTon(el); return }
     setSpielFehler('Vorschau lässt sich nicht abspielen. Seite neu laden oder später nochmal versuchen.')
   }
 
   // ---------- Player
   const pause = () => { ref.current?.pause() }
+  /** Ton-Ausgabe des Geraets kaputt -> ohne Ton neu laden und an derselben Stelle weiterspielen. */
+  function ohneTon(el: HTMLVideoElement) {
+    versuche.current = 2
+    fortsetzen.current = el.currentTime || fortsetzen.current
+    setStumm(true)
+    setSpielFehler('')
+    el.muted = true
+    el.load()
+  }
+
+  /** Waechter: Safari meldet eine haengende Ton-Ausgabe nicht als Fehler, das Bild bleibt einfach stehen.
+   *  Laeuft die Zeit nach dem Play nicht los, obwohl genug geladen ist -> ohne Ton weiter. */
+  function wache(el: HTMLVideoElement, start: number, runde = 0) {
+    setTimeout(() => {
+      if (ref.current !== el || el.paused || el.muted || !wollteSpielen.current) return
+      if (el.currentTime > start + 0.1) return
+      if (el.readyState < 3) { if (runde < 8) wache(el, start, runde + 1); return } // Netz langsam: weiter warten
+      ohneTon(el)
+    }, 2500)
+  }
+
   const spiele = (el: HTMLVideoElement) => {
     wollteSpielen.current = true
     setSpielFehler('')
+    if (!el.muted) wache(el, el.currentTime)
     el.play().catch((e: Error) => {
       if (e.name === 'AbortError') return
       if (e.name === 'NotAllowedError') { setHinweis('Zum Abspielen nochmal auf Play tippen.'); return }
