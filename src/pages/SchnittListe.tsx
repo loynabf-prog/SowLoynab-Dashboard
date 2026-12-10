@@ -57,7 +57,10 @@ export default function SchnittListe() {
         .is('deleted_at', null).neq('status', 'posted'),
       supabase.from('video_kommentare').select('video_id').eq('erledigt', false).is('aenderung_id', null),
     ])
-    const lebend = ((vs ?? []) as unknown as V[]).filter((v) => v.clients && v.clients.active !== false && !v.clients.deleted_at && !v.clients.pausiert_seit)
+    // Pausierte Kunden: nur ausblenden, solange am Video noch nichts geschnitten wird --
+    // ein Video mit Schnitt-Stufe oder Vorschau gehoert in die Liste (sonst ist es unauffindbar).
+    const imSchnitt = (v: V) => !!v.produktion_stufe || !!v.vorschau_pfad || !!v.schnitt_in_arbeit
+    const lebend = ((vs ?? []) as unknown as V[]).filter((v) => v.clients && v.clients.active !== false && !v.clients.deleted_at && (!v.clients.pausiert_seit || imSchnitt(v)))
     // Serien-Vorgaben (Zusatz -- die Liste laeuft auch ohne)
     // nur fuer Videos, die gerade auf eine Abnahme warten (begrenzt die Abfrage)
     const ids = lebend.filter((v) => v.produktion_stufe === 'pruefung' || schnittLage(v) === 'vorschau').map((v) => v.id)
