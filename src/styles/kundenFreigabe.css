@@ -1,0 +1,67 @@
+/* Kunden-Freigabe /freigabe/:token (0097) – Handy zuerst, ruhig, selbsterklaerend */
+.kf { max-width: 560px; margin: 0 auto; padding: 14px 14px 140px; color: var(--text); font-family: var(--font-body); }
+.kf-voll { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.kf-marke { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); text-align: center; margin: 4px 0 10px; }
+.kf-kopf { text-align: center; margin-bottom: 12px; }
+.kf-kopf h1 { font-family: var(--font-head); font-size: 22px; margin: 0; line-height: 1.2; }
+.kf-kopf p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
+
+.kf-karte { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow-sm); border: var(--hairline); padding: 14px; margin-top: 12px; }
+.kf-karte h3 { font-size: 15px; margin: 0 0 8px; }
+.kf-karte h3 small { font-weight: 400; color: var(--text-dim); font-size: 12px; margin-left: 6px; }
+.kf-mitte { text-align: center; max-width: 420px; margin: 40px auto 0; }
+.kf-leise { color: var(--text-dim); font-size: 14px; margin: 4px 0; }
+.kf-hinweis { color: var(--danger); font-size: 14px; margin: 10px 2px 0; }
+
+.kf-anleitung { background: #fff7ec; border: 1px solid #ffd9a8; border-radius: var(--radius); overflow: hidden; }
+.kf-anleitung-kopf { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: none; border: 0; font-weight: 600; font-size: 15px; color: #8a4b00; cursor: pointer; }
+.kf-anleitung-kopf svg { transition: transform .2s; }
+.kf-anleitung.offen .kf-anleitung-kopf svg { transform: rotate(180deg); }
+.kf-anleitung ol { margin: 0; padding: 0 16px 14px 34px; font-size: 14px; line-height: 1.5; color: #5c3a0e; }
+.kf-anleitung li + li { margin-top: 6px; }
+
+.kf-buehne { margin-top: 12px; }
+.kf-player { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 9 / 16; max-height: 68vh; margin: 0 auto; cursor: pointer; }
+.kf-player video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.kf-kein { color: #fff; display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; font-size: 14px; }
+.kf-gross-play { position: absolute; inset: 0; margin: auto; width: 78px; height: 78px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; backdrop-filter: blur(6px); pointer-events: none; }
+.kf-bereich-chip { position: absolute; left: 10px; right: 10px; top: 10px; background: rgba(255,149,0,.95); color: #fff; font-size: 13px; font-weight: 600; padding: 8px 10px; border-radius: 12px; text-align: center; }
+
+.kf-zeitleiste { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.kf-play-klein { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--text); color: #fff; display: grid; place-items: center; flex: none; cursor: pointer; }
+.kf-zeit { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 34px; }
+.kf-zeit.leise { color: var(--text-dim); text-align: right; }
+.kf-leiste { position: relative; flex: 1; height: 28px; display: flex; align-items: center; }
+.kf-leiste input { width: 100%; max-width: none; min-width: 0; flex: 1; margin: 0; padding: 0; accent-color: #ff7a00; position: relative; z-index: 2; }
+.kf-marke-punkt { position: absolute; top: 4px; height: 6px; min-width: 6px; border-radius: 3px; background: #ff9500; transform: translateX(-3px); z-index: 1; }
+
+.kf-eingabe { transition: box-shadow .2s, border-color .2s; }
+.kf-eingabe.aktiv { border: 2px solid #ff9500; box-shadow: 0 6px 24px -10px rgba(255,149,0,.6); }
+.kf-tipp { margin: 0; color: var(--text-muted); font-size: 14px; display: flex; align-items: center; gap: 6px; justify-content: center; }
+.kf-eingabe-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 8px; }
+.kf-eingabe textarea, .kf-karte textarea { width: 100%; resize: vertical; font-size: 16px; }
+.kf-eingabe-fuss { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.kf-mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 999px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.kf-mini.an { background: #fff1de; border-color: #ff9500; color: #8a4b00; }
+.kf-link { background: none; border: 0; color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; padding: 4px; }
+
+.kf-zeile { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: var(--hairline); }
+.kf-zeile:first-of-type { border-top: 0; }
+.kf-zeile-bild { flex: none; width: 46px; border: 0; padding: 0; background: var(--bg-sunken); border-radius: 8px; overflow: hidden; position: relative; aspect-ratio: 9/16; cursor: pointer; }
+.kf-zeile-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kf-zeile-bild span { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 10px; text-align: center; padding: 1px 0; }
+.kf-zeile-text { flex: 1; font-size: 14px; line-height: 1.4; min-width: 0; word-break: break-word; }
+.kf-weg { background: none; border: 0; color: var(--text-dim); padding: 6px; cursor: pointer; }
+
+.kf-leiste-unten { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.92); backdrop-filter: blur(14px); border-top: var(--hairline); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 20; }
+.kf-gross { width: 100%; max-width: 532px; justify-content: center; font-size: 16px; padding: 14px; border-radius: 14px; display: inline-flex; gap: 8px; align-items: center; }
+.kf-leiste-unten .btn-primary { background: #ff7a00; border-color: transparent; color: #fff; }
+.kf-frei { background: #34c759; color: #fff; border-color: transparent; }
+.kf-frei:hover { background: #2fb350; }
+.kf-frei-klein { font-size: 13px; }
+
+.kf-danke p { color: var(--text-muted); line-height: 1.5; }
+.kf-haken { width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center; margin: 6px auto 10px; background: #fff1de; color: #ff7a00; }
+.kf-haken.gruen { background: #e6f8ec; color: #34c759; }
+.kf .dreht, .kf-voll .dreht { animation: kf-dreh 1s linear infinite; }
+@keyframes kf-dreh { to { transform: rotate(360deg); } }

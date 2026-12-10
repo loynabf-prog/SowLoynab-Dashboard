@@ -22,6 +22,8 @@ export interface Kommentar {
   audio_pfad?: string | null
   transkript_status?: 'wartet' | 'laeuft' | 'fertig' | 'fehler' | null
   vorschau_version?: number | null
+  /** Kam vom Kunden ueber den Freigabe-Link (0097) */
+  kunde_name?: string | null
 }
 
 /** Stand eines Videos im Schnitt (Anzeige unter /schnitt). Quelle: produktion_stufe + Mac-Dienst (0092). */

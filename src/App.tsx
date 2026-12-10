@@ -39,6 +39,7 @@ import SchnittListe from './pages/SchnittListe'
 import SchnittRaum from './pages/SchnittRaum'
 import PersonalBrand from './pages/PersonalBrand'
 import ContractSign from './pages/ContractSign'
+import KundenFreigabe from './pages/KundenFreigabe'
 import Layout from './components/Layout'
 import Spinner from './components/Spinner'
 import { lazy, Suspense } from 'react'
@@ -78,6 +79,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/vertrag/:token" element={<ContractSign />} />
+      <Route path="/freigabe/:token" element={<KundenFreigabe />} />
       <Route
         path="/login"
         element={loading ? null : session && !zuruecksetzen ? <Navigate to="/" replace /> : <Login />}

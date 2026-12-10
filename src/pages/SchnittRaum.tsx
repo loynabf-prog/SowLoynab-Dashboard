@@ -12,8 +12,10 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, BadgeCheck, Bookmark, Check, Crosshair, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, X,
+  ArrowLeft, BadgeCheck, Bookmark, Check, Copy, Crosshair, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, UserCheck, X,
 } from 'lucide-react'
+import { anKundenSchicken, freigabeLink, freigabeNachricht, ladeFreigabe, statusText, whatsappLink, zurueckziehen, type KundenFreigabe } from '../lib/kundenFreigabe'
+import { supabase } from '../lib/supabase'
 import { dropbox, type Eintrag } from '../lib/medien'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
@@ -236,6 +238,7 @@ const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoe
           </span>
         )}
         <small>
+          {k.kunde_name && <b className="sr-vom-kunden">von {k.kunde_name} · </b>}
           {k.x != null && <><Crosshair size={11} /> Stelle markiert · </>}
           {k.audio_pfad && <><Mic size={11} /> gesprochen · </>}
           {k.erledigt ? 'erledigt' : k.aenderung_id ? 'abgeschickt' : 'neu'}
@@ -284,6 +287,77 @@ function MerkPanel({ k, video, onMerken, onZu }: {
           setLaeuft(false)
         }}><Bookmark size={16} />Merken</button>
       </div>
+    </div>
+  )
+}
+
+/** "An Kunden schicken" (0097): Link ohne Login fuer genau dieses Video, z. B. an Bilal per WhatsApp. */
+function KundenPanel({ video, freigabe, memberId, onNeu, onZu }: {
+  video: Video
+  freigabe: KundenFreigabe | null
+  memberId: string | null
+  onNeu: (f: KundenFreigabe | null) => void
+  onZu: () => void
+}) {
+  const [name, setName] = useState(freigabe?.empfaenger && freigabe.empfaenger !== 'Kunde' ? freigabe.empfaenger : '')
+  const [laeuft, setLaeuft] = useState(false)
+  const [fehler, setFehler] = useState('')
+  const [kopiert, setKopiert] = useState(false)
+  const [frisch, setFrisch] = useState<KundenFreigabe | null>(null)
+
+  // Ansprechpartner des Kunden als Vorschlag
+  useEffect(() => {
+    if (name) return
+    supabase.from('clients').select('contact_person').eq('id', video.client_id).maybeSingle()
+      .then(({ data }) => { const p = (data as { contact_person: string | null } | null)?.contact_person?.trim(); if (p) setName((x) => x || p.split(/\s+/)[0]) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video.client_id])
+
+  const aktuell = frisch ?? freigabe
+  const versionNeu = !!freigabe && (freigabe.vorschau_version ?? 0) !== (video.vorschau_version ?? 0)
+  const mussSchicken = !aktuell || aktuell.status === 'korrektur' || aktuell.status === 'freigegeben' || versionNeu
+  const link = aktuell ? freigabeLink(aktuell.token) : ''
+  const nachricht = aktuell ? freigabeNachricht(aktuell.empfaenger, video.title, link, aktuell.runde) : ''
+
+  async function schicken() {
+    setLaeuft(true); setFehler('')
+    try { const f = await anKundenSchicken(video, name, memberId); setFrisch(f); onNeu(f) } catch (e) { setFehler((e as Error).message) }
+    setLaeuft(false)
+  }
+  async function kopieren() {
+    try { await navigator.clipboard.writeText(nachricht); setKopiert(true); setTimeout(() => setKopiert(false), 2000) } catch { setFehler('Kopieren ging nicht – Link lange drücken.') }
+  }
+  async function weg() {
+    if (!aktuell || !confirm('Link zurückziehen? Der Kunde kann das Video dann nicht mehr öffnen.')) return
+    try { await zurueckziehen(aktuell); setFrisch(null); onNeu(null); onZu() } catch (e) { setFehler((e as Error).message) }
+  }
+
+  return (
+    <div className="sr-merk sr-kunde">
+      <div className="sr-liste-kopf"><h3><UserCheck size={15} /> An Kunden zur Freigabe</h3><button className="sr-k-weg" onClick={onZu} aria-label="Schließen"><X size={16} /></button></div>
+      <p className="muted sr-merk-info">Der Kunde bekommt einen Link ohne Login, sieht nur dieses Video (v{video.vorschau_version ?? 1}), kann anhalten und Korrekturen reinschreiben oder freigeben. Seine Korrekturen landen hier als „neu“ – du prüfst sie und schickst sie wie gewohnt ab. Gibt er frei, ist das wie „Passt – freigeben“.</p>
+      {mussSchicken ? (
+        <>
+          <input className="input" placeholder="Name, z. B. Bilal" value={name} onChange={(e) => setName(e.target.value)} />
+          {versionNeu && aktuell?.status === 'beim_kunden' && <p className="muted sr-merk-info">Der Kunde sieht noch v{aktuell.vorschau_version}. Schicken = er sieht ab jetzt v{video.vorschau_version}.</p>}
+          <div className="sr-aktionen">
+            <button className="btn" onClick={onZu}>Abbrechen</button>
+            <button className="btn btn-primary" disabled={laeuft || !video.vorschau_pfad} onClick={schicken}>
+              {laeuft ? <Loader2 size={16} className="dreht" /> : <Send size={16} />}{aktuell && aktuell.status !== 'freigegeben' ? 'Neue Version freigeben' : 'Link erstellen'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sr-kunde-link">{link}</div>
+          <div className="sr-aktionen">
+            <a className="btn btn-primary" href={whatsappLink(nachricht)} target="_blank" rel="noreferrer"><Send size={16} />Per WhatsApp schicken</a>
+            <button className="btn" onClick={kopieren}><Copy size={16} />{kopiert ? 'Kopiert ✓' : 'Text + Link kopieren'}</button>
+          </div>
+          <button className="sr-erl-knopf" onClick={weg}>Link zurückziehen</button>
+        </>
+      )}
+      {fehler && <p className="sr-hinweis">{fehler}</p>}
     </div>
   )
 }
@@ -362,6 +436,8 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const [vorgabenErledigt, setVorgabenErledigt] = useState<Set<string>>(new Set())
   const [abgewaehlt, setAbgewaehlt] = useState<Set<string>>(new Set())
   const [merkeK, setMerkeK] = useState<Kommentar | null>(null)
+  const [freigabe, setFreigabe] = useState<KundenFreigabe | null>(null)
+  const [kundenPanel, setKundenPanel] = useState(false)
   const tag = heuteIso()
 
   // ---------- Laden
@@ -412,6 +488,11 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     if (!id) return
     setAuftrag(await daten.ladeAuftrag(id))
   }, [id, daten])
+  const ladeKundenFreigabe = useCallback(async () => {
+    if (!id || demoId) return
+    setFreigabe(await ladeFreigabe(id).catch(() => null))
+  }, [id, demoId])
+  useEffect(() => { ladeKundenFreigabe() }, [ladeKundenFreigabe])
 
   const clientId = video?.client_id
   const ladeVorgaben = useCallback(async () => {
@@ -435,9 +516,9 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
       video: () => { ladeVideo().then((v) => v && setVideo(v)) },
     })
     // Rueckfall, falls Realtime am Handy einschlaeft
-    const iv = setInterval(() => { if (document.visibilityState === 'visible') { ladeKommentare(); ladeAuftrag(); ladeVideo().then((v) => v && setVideo(v)) } }, 20_000)
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') { ladeKommentare(); ladeAuftrag(); ladeKundenFreigabe(); ladeVideo().then((v) => v && setVideo(v)) } }, 20_000)
     return () => { ab(); clearInterval(iv) }
-  }, [id, daten, ladeKommentare, ladeAuftrag, ladeVideo])
+  }, [id, daten, ladeKommentare, ladeAuftrag, ladeKundenFreigabe, ladeVideo])
 
   const neueVersion = video?.vorschau_pfad && ausSpeicher && geladenVersion != null && (video.vorschau_version ?? 0) !== geladenVersion
   const ersteVorschau = video?.vorschau_pfad && !ausSpeicher && !src
@@ -717,6 +798,12 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
       </div>
 
       {status && <div className={`sr-status ${status.art}`}>{status.art === 'laeuft' && <Loader2 size={15} className="dreht" />}{status.text}</div>}
+      {freigabe && (
+        <button className={`sr-status kunde ${freigabe.status}`} onClick={() => setKundenPanel(true)}>
+          <UserCheck size={15} /> {statusText(freigabe)}{freigabe.status === 'beim_kunden' && freigabe.vorschau_version != null ? ` · sieht v${freigabe.vorschau_version}` : ''}
+          {freigabe.status === 'korrektur' ? ' – unten prüfen und abschicken' : ''}
+        </button>
+      )}
       {neueVersion && (
         <button className="sr-status neu" onClick={() => video && ladeQuelle(video)}>
           <RefreshCw size={15} /> Neue Vorschau v{video.vorschau_version} ist da – jetzt laden
@@ -807,6 +894,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
           />
           {hinweis && <p className="sr-hinweis sr-hinweis-frei">{hinweis}</p>}
 
+          {kundenPanel && video && <KundenPanel video={video} freigabe={freigabe} memberId={memberId} onNeu={setFreigabe} onZu={() => setKundenPanel(false)} />}
           {merkeK && video && <MerkPanel key={merkeK.id} k={merkeK} video={video} onMerken={merken} onZu={() => setMerkeK(null)} />}
 
           {offen_vorgaben.length > 0 && (
@@ -850,6 +938,11 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             <button className="btn btn-primary" onClick={abschicken} disabled={!nochOffen || busy}>
               <Send size={16} />{nochOffen ? `Korrektur abschicken (${neu.length}${mitgehende.length ? ` + ${mitgehende.length} Vorgabe${mitgehende.length > 1 ? 'n' : ''}` : ''})` : 'Nichts Neues'}
             </button>
+            {video.produktion_stufe !== 'fertig' && video.vorschau_pfad && !demoId && (
+              <button className="btn sr-an-kunden" onClick={() => setKundenPanel((x) => !x)}>
+                <UserCheck size={16} />{freigabe && freigabe.status !== 'freigegeben' ? (freigabe.status === 'korrektur' || (freigabe.vorschau_version ?? 0) !== (video.vorschau_version ?? 0) ? `Neue Version an ${freigabe.empfaenger}` : `Link an ${freigabe.empfaenger}`) : 'An Kunden zur Freigabe'}
+              </button>
+            )}
             {finalHaengt ? (
               <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu starten</button>
             ) : (

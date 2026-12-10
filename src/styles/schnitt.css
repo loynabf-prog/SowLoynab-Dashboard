@@ -187,3 +187,12 @@
 .sr-vorgabe label { min-width: 0; flex: 1 1 100%; overflow-wrap: anywhere; }
 .sr-vorgabe .sr-mini, .sr-vorgabe .sr-k-weg { flex: none; }
 .sr-schnell-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Kunden-Freigabe (0097) */
+.sr-status.kunde { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; cursor: pointer; border: 0; background: #fff4e5; color: #8a4b00; }
+.sr-status.kunde.korrektur { background: #ffe8cc; font-weight: 600; }
+.sr-status.kunde.freigegeben { background: #e6f8ec; color: #1d7a3a; }
+.sr-vom-kunden { color: #c25e00; font-weight: 600; }
+.sr-kunde-link { font-size: 12px; word-break: break-all; background: var(--bg-sunken); border-radius: 10px; padding: 8px 10px; margin: 8px 0; user-select: all; }
+.sr-kunde .input { width: 100%; margin: 6px 0; }
+.sr-an-kunden { border-color: #ffb866; }
