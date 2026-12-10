@@ -170,10 +170,10 @@ export default function KundenFreigabe() {
         </button>
         {anleitung && (
           <ol>
-            <li><b>Video abspielen</b> und in Ruhe anschauen.</li>
-            <li><b>Fällt dir etwas auf?</b> Video ungefähr an der Stelle anhalten und unten reinschreiben, was anders soll. Du kannst dabei auch über die Szene davor oder danach schreiben.</li>
-            <li><b>Etwas fürs ganze Video</b> (z. B. Musik leiser)? Unten bei „Allgemein“ eintragen.</li>
-            <li>Zum Schluss <b>„Korrekturen abschicken“</b>. Passt alles, tipp auf <b>„Video freigeben“</b>.</li>
+            <li><b>Video abspielen.</b></li>
+            <li><b>Fällt dir was auf?</b> Ungefähr an der Stelle stoppen und reinschreiben, was anders soll.</li>
+            <li><b>Änderungen fürs ganze Video</b> (z. B. Musik leiser, Untertitel hinzufügen) unten bei „Allgemein“.</li>
+            <li><b>Fertig?</b> „Korrekturen abschicken“ – oder „Video freigeben“, wenn alles passt.</li>
           </ol>
         )}
       </section>
@@ -230,7 +230,7 @@ export default function KundenFreigabe() {
               ref={feld}
               className="input"
               rows={2}
-              placeholder="z. B. Diese Szene kann raus / Name falsch geschrieben"
+              placeholder="z. B. Diese Szene kann raus"
               value={text}
               onFocus={() => { ref.current?.pause(); if (ab == null) setAb(ref.current?.currentTime ?? t) }}
               onChange={(e) => setText(e.target.value)}
@@ -253,9 +253,9 @@ export default function KundenFreigabe() {
       </section>
 
       <section className="kf-karte">
-        <h3>Allgemein <small>fürs ganze Video, z. B. Musik, Länge, Text</small></h3>
+        <h3>Allgemein <small>Änderungen fürs ganze Video</small></h3>
         {allgemeine.map((n) => <Zeile key={n.id} n={n} onLoeschen={() => loeschen(n)} onAendern={(x) => aendern(n, x)} />)}
-        <textarea className="input" rows={2} placeholder="z. B. Musik etwas leiser" value={allgText}
+        <textarea className="input" rows={2} placeholder="z. B. Musik leiser oder Untertitel hinzufügen" value={allgText}
           onChange={(e) => setAllgText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); speichern(true) } }} />
         <div className="kf-eingabe-fuss">

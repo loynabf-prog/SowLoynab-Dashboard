@@ -50,13 +50,14 @@ export function freigabeLink(token: string): string {
   return `${window.location.origin}${import.meta.env.BASE_URL}freigabe/${token}`
 }
 
-/** Text fuer WhatsApp. Runde 1 = erste Vorschau, danach "neue Version". */
+/** Text fuer WhatsApp – kurz und knapp (Fassie 10.12.). */
 export function freigabeNachricht(empfaenger: string, titel: string | null, link: string, runde: number): string {
-  const name = empfaenger.trim() && empfaenger !== 'Kunde' ? `Hey ${empfaenger.trim()}, ` : 'Hey, '
-  const was = titel ? `„${titel}“` : 'das Video'
+  const hallo = empfaenger.trim() && empfaenger !== 'Kunde' ? `Hallo ${empfaenger.trim()}` : 'Hallo'
+  const t = titel?.trim()
+  const video = !t ? 'das Video' : /\s/.test(t) ? `das Video „${t}“` : `das ${t}-Video`
   return runde > 1
-    ? `${name}die neue Version von ${was} ist fertig. Schau sie dir hier an und gib sie frei – oder schreib, was noch anders soll:\n${link}`
-    : `${name}hier ist ${was} zum Anschauen. Halt einfach an, wo dir etwas auffällt, und schreib es dazu – oder gib es direkt frei:\n${link}`
+    ? `${hallo}, hier die neue Version: ${video}. Schau es dir gerne an oder lass es ändern.\n${link}`
+    : `${hallo}, hier einmal ${video}. Schau es dir gerne an oder lass es ändern.\n${link}`
 }
 
 export const whatsappLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`
