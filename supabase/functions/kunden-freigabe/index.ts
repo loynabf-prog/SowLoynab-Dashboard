@@ -4,7 +4,7 @@
 // Tuersteher – der lange Zufalls-Token im Link ist der Ausweis. Er erlaubt nur
 // Zugriff auf genau EIN Video und nur diese Aktionen:
 //   laden       Video-Infos, signierter Vorschau-Link (2 h), eigene Notizen dieser Runde
-//   notiz       Korrektur merken (Moment, Bereich oder allgemein)
+//   notiz       Korrektur merken (ungefaehre Stelle oder allgemein)
 //   aendern     eigenen Text aendern (nur vor dem Abschicken)
 //   loeschen    eigene Notiz loeschen (nur vor dem Abschicken)
 //   abschicken  alle Notizen der Runde -> video_kommentare (kunde_name), Push an Fassie/Lion
@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
     const jetzt = new Date().toISOString()
     await db.from('kunden_kommentare').update({ eingereicht: true }).in('id', notizen.map((n) => n.id))
     await db.from('kunden_freigaben').update({ status: 'korrektur', eingereicht_am: jetzt }).eq('id', f.id)
-    await db.from('team_log').insert({ was: `${f.empfaenger} hat ${notizen.length} Korrektur(en) zu „${v.title}“ (${kunde}) geschickt – wartet im Korrektur-Player auf Prüfung.` }).then(() => {}, () => {})
+    await db.from('team_log').insert({ id: crypto.randomUUID(), client_id: v.client_id, video_id: v.id, was: `${f.empfaenger} hat ${notizen.length} Korrektur(en) zu „${v.title}“ (${kunde}) geschickt – wartet im Korrektur-Player auf Prüfung.` }).then(() => {}, () => {})
     await push(empfaengerVon(f, v), `${f.empfaenger}: ${notizen.length} Korrektur${notizen.length > 1 ? 'en' : ''}`,
       `${v.title ?? 'Video'} – kurz prüfen und abschicken`, `/schnitt/${v.id}`)
     return json({ ok: true, anzahl: notizen.length, zusammenfassung: notizen.map((n) => n.allgemein ? `allgemein – ${n.text}` : `${zeit(Number(n.sekunde))} – ${n.text}`) })
@@ -169,7 +169,7 @@ Deno.serve(async (req) => {
         })
       }
     }
-    await db.from('team_log').insert({ was: `${f.empfaenger} hat „${v.title}“ (${kunde}) freigegeben – Final läuft.` }).then(() => {}, () => {})
+    await db.from('team_log').insert({ id: crypto.randomUUID(), client_id: v.client_id, video_id: v.id, was: `${f.empfaenger} hat „${v.title}“ (${kunde}) freigegeben – Final läuft.` }).then(() => {}, () => {})
     await push(empfaengerVon(f, v), `${f.empfaenger} hat freigegeben ✓`, `${v.title ?? 'Video'} – Final wird exportiert`, `/schnitt/${v.id}`)
     return json({ ok: true })
   }

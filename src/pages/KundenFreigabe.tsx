@@ -1,13 +1,13 @@
 // Oeffentliche Freigabe-Seite fuer Kunden (0097, 10.12.2026) – /freigabe/:token
 // ---------------------------------------------------------------------------
 // Kein Login, nur dieses eine Video. Bewusst einfacher als der interne Player:
-// abspielen, anhalten, reinschreiben was anders soll (Moment oder Bereich),
+// abspielen, anhalten, reinschreiben was anders soll (die Stelle ist nur ungefaehr gemeint),
 // am Ende Allgemeines, dann "Korrekturen abschicken" – oder "Video freigeben".
 // Korrekturen landen erst bei uns im Korrektur-Player (wir pruefen, dann Schnitt).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { BadgeCheck, Check, ChevronDown, Loader2, Pause, Pencil, Play, RotateCcw, Send, Trash2, X } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Loader2, Pause, Pencil, Play, RotateCcw, Send, Trash2, X } from 'lucide-react'
 import { kunde, type KundenAnsicht, type KundenNotiz } from '../lib/kundenFreigabe'
 import { standbild } from '../lib/aufnahme'
 import { zeit } from '../lib/schnitt'
@@ -29,8 +29,6 @@ export default function KundenFreigabe() {
   const [ende, setEnde] = useState(false)
 
   const [ab, setAb] = useState<number | null>(null)
-  const [bis, setBis] = useState<number | null>(null)
-  const [bereichLaeuft, setBereichLaeuft] = useState(false)
   const [text, setText] = useState('')
   const [allgText, setAllgText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -68,27 +66,11 @@ export default function KundenFreigabe() {
     setSpielt(false)
     const el = ref.current
     if (!el) return
-    if (bereichLaeuft && ab != null) {
-      if (el.currentTime > ab + 0.3) setBis(el.currentTime)
-      setBereichLaeuft(false)
-    } else if (!el.ended) {
-      setAb(el.currentTime)
-      setBis(null)
-    }
+    if (!el.ended) setAb(el.currentTime)
     setTimeout(() => feld.current?.focus({ preventScroll: true }), 50)
   }
 
-  function bereichStarten() {
-    const el = ref.current
-    if (!el) return
-    setAb(ab ?? el.currentTime)
-    setBis(null)
-    setBereichLaeuft(true)
-    setHinweis('')
-    el.play().catch(() => {})
-  }
-
-  function abbrechen() { setAb(null); setBis(null); setBereichLaeuft(false); setText('') }
+  function abbrechen() { setAb(null); setText('') }
 
   async function speichern(allgemein: boolean) {
     const inhalt = (allgemein ? allgText : text).trim()
@@ -98,13 +80,13 @@ export default function KundenFreigabe() {
     try {
       const sek = allgemein ? 0 : (ab ?? ref.current?.currentTime ?? t)
       const n = await kunde.notiz(token, {
-        sekunde: Number(sek.toFixed(2)), bis_sekunde: allgemein || bis == null ? null : Number(bis.toFixed(2)),
+        sekunde: Number(sek.toFixed(2)), bis_sekunde: null,
         allgemein, text: inhalt, standbild: allgemein ? null : standbild(ref.current),
       })
       setNotizen((alt) => [...alt, n])
       if (allgemein) setAllgText('')
       else {
-        setText(''); setAb(null); setBis(null)
+        setText(''); setAb(null)
         ref.current?.play().catch(() => {}) // weiterschauen
       }
     } catch (e) { setHinweis((e as Error).message) }
@@ -189,8 +171,7 @@ export default function KundenFreigabe() {
         {anleitung && (
           <ol>
             <li><b>Video abspielen</b> und in Ruhe anschauen.</li>
-            <li><b>Fällt dir etwas auf?</b> Video anhalten und unten reinschreiben, was anders soll. Wir sehen dann genau die Stelle.</li>
-            <li>Geht es um eine <b>längere Szene</b>? „Bereich markieren“ tippen, bis zum Ende der Szene laufen lassen, anhalten, reinschreiben.</li>
+            <li><b>Fällt dir etwas auf?</b> Video ungefähr an der Stelle anhalten und unten reinschreiben, was anders soll. Du kannst dabei auch über die Szene davor oder danach schreiben.</li>
             <li><b>Etwas fürs ganze Video</b> (z. B. Musik leiser)? Unten bei „Allgemein“ eintragen.</li>
             <li>Zum Schluss <b>„Korrekturen abschicken“</b>. Passt alles, tipp auf <b>„Video freigeben“</b>.</li>
           </ol>
@@ -217,7 +198,6 @@ export default function KundenFreigabe() {
           {!spielt && daten.link && (
             <span className="kf-gross-play">{ende ? <RotateCcw size={30} /> : <Play size={34} fill="currentColor" />}</span>
           )}
-          {bereichLaeuft && <span className="kf-bereich-chip">Bereich läuft ab {zeit(ab ?? 0)} – anhalten, wo die Szene endet</span>}
         </div>
 
         <div className="kf-zeitleiste">
@@ -238,12 +218,12 @@ export default function KundenFreigabe() {
 
       {/* Moment-Korrektur: erscheint gross, sobald angehalten wurde */}
       <section className={`kf-karte kf-eingabe ${!spielt && ab != null ? 'aktiv' : ''}`}>
-        {spielt && !bereichLaeuft ? (
+        {spielt ? (
           <p className="kf-tipp"><Pause size={15} /> Anhalten, wenn dir etwas auffällt</p>
         ) : (
           <>
             <div className="kf-eingabe-kopf">
-              <span>Was soll bei <b>{zeit(stelle)}</b>{bis != null && <> bis <b>{zeit(bis)}</b></>} anders sein?</span>
+              <span>Was soll hier (<b>{zeit(stelle)}</b>) anders sein?</span>
               {ab != null && <button className="kf-link" onClick={abbrechen}><X size={14} />Abbrechen</button>}
             </div>
             <textarea
@@ -257,9 +237,7 @@ export default function KundenFreigabe() {
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); speichern(false) } }}
             />
             <div className="kf-eingabe-fuss">
-              <button className={`kf-mini ${bis != null ? 'an' : ''}`} onClick={bereichStarten} disabled={bereichLaeuft}>
-                {bis != null ? <><Check size={14} />Bereich {zeit(ab ?? 0)}–{zeit(bis)}</> : 'Bereich markieren'}
-              </button>
+              <span />
               <button className="btn btn-primary" onClick={() => speichern(false)} disabled={!text.trim() || busy}>Hinzufügen</button>
             </div>
           </>

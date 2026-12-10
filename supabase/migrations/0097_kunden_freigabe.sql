@@ -20,7 +20,7 @@
 create table if not exists kunden_freigaben (
   id uuid primary key default gen_random_uuid(),
   video_id uuid not null references videos(id) on delete cascade,
-  token text not null unique default encode(gen_random_bytes(24), 'hex'),
+  token text not null unique default encode(extensions.gen_random_bytes(24), 'hex'),
   empfaenger text not null default 'Kunde',
   status text not null default 'beim_kunden'
     check (status in ('beim_kunden', 'korrektur', 'freigegeben', 'zurueckgezogen')),
