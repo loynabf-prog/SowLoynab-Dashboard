@@ -10,6 +10,7 @@
 //   - Bei Pause aufs Bild tippen = Stelle markieren ("hier")
 
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, BadgeCheck, Bookmark, Check, ChevronUp, Copy, Crosshair, Eye, EyeOff, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, UserCheck, X, Zap,
@@ -452,7 +453,9 @@ function Zonen({ name }: { name: string }) {
 /** Eigener Schluessel je Video: beim Weiterspringen im Flow startet der Player frisch. */
 export default function SchnittRaumSeite(props: { daten?: SchnittDaten; demoId?: string } = {}) {
   const { id } = useParams<{ id: string }>()
-  return <SchnittRaum key={props.demoId ?? id} {...props} />
+  // Direkt an <body>: die Seiten-Animation des App-Rahmens (transform) wuerde das
+  // Vollbild (position: fixed) sonst in einen kleinen Kasten oben einsperren (Handy, 20.12.2026).
+  return createPortal(<SchnittRaum key={props.demoId ?? id} {...props} />, document.body)
 }
 
 function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; demoId?: string } = {}) {
@@ -1059,7 +1062,7 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
           <div className="sr-knoepfe">
             <button className="sr-tempo" onClick={() => setTempo((x) => (x === 1 ? 0.5 : 1))}>{tempo === 1 ? '1×' : '½×'}</button>
             <button onClick={() => springe(t - 2)} aria-label="2 Sekunden zurück"><SkipBack size={18} /></button>
-            <button className="sr-play" onClick={umschalten} aria-label={spielt ? 'Pause' : 'Abspielen'}>{spielt ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}</button>
+            <button className="sr-play" onClick={(e) => { e.currentTarget.blur(); if (spielt || mikro.laeuft) leertaste(); else umschalten() }} aria-label={spielt ? 'Anhalten und einsprechen' : 'Abspielen'}>{spielt ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}</button>
             <button onClick={() => springe(t + 2)} aria-label="2 Sekunden vor"><SkipForward size={18} /></button>
             <button className={`sr-mikro-gross ${mikro.laeuft ? 'an' : ''}`} onClick={leertaste} aria-label={mikro.laeuft ? 'Merken und weiter' : 'Anhalten und einsprechen'}>
               {mikro.laeuft ? <Square size={16} fill="currentColor" /> : <Mic size={18} />}

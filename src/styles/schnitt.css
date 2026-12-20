@@ -206,7 +206,7 @@
   --fill: #24302f; --fill-2: #1c2527;
   --akzent: #3D7A80; --akzent-tief: #326a6f; --akzent-soft: rgba(142,195,195,.14);
   --glut: #8EC3C3; --glut-soft: rgba(142,195,195,.14); --rot: #ff5a52;
-  position: fixed; inset: 0; z-index: 900; max-width: none; margin: 0;
+  position: fixed; inset: 0; z-index: 1250; max-width: none; margin: 0;
   background: radial-gradient(120% 80% at 30% 0%, #13201f 0%, #0a0e0f 55%) fixed, #0a0e0f;
   color: var(--text); overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
   padding: calc(env(safe-area-inset-top) + 10px) 16px 0; -webkit-font-smoothing: antialiased;
