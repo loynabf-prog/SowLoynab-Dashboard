@@ -177,3 +177,9 @@ export function starteDiktat(onText: (text: string) => void, onFehler: (grund: s
     abbrechen: () => { aktiv = false; ende = null; try { rec.abort() } catch { /* egal */ } },
   }
 }
+
+/** iPhone/iPad (auch iPad mit Desktop-Kennung): dort stoeren sich Browser-Erkennung und Aufnahme. */
+export function istIOS(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}

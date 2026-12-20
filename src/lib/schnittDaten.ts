@@ -2,7 +2,7 @@
 // supabaseDaten (echt) und eine Demo in src/vorschau (lokal ohne Login testen).
 
 import { supabase } from './supabase'
-import { braucheFinal, type Kommentar, type Vorgabe } from './schnitt'
+import { braucheFinal, type FlowVideo, type Kommentar, type Vorgabe } from './schnitt'
 
 export interface SVideo {
   id: string
@@ -34,7 +34,8 @@ export interface SAuftrag {
 }
 
 export type NeueKorrektur = Pick<Kommentar, 'video_id' | 'datei' | 'sekunde' | 'bis_sekunde' | 'x' | 'y' | 'text' | 'member_id'> &
-  Required<Pick<Kommentar, 'allgemein' | 'standbild' | 'audio_pfad' | 'transkript_status' | 'vorschau_version'>>
+  Required<Pick<Kommentar, 'allgemein' | 'standbild' | 'audio_pfad' | 'transkript_status' | 'vorschau_version'>> &
+  Pick<Kommentar, 'diktat_text'>
 
 export type NeueVorgabe = Pick<Vorgabe, 'client_id' | 'serie' | 'text' | 'referenz_video_id' | 'referenz_sekunde' | 'automatisch'>
 
@@ -60,6 +61,8 @@ export interface SchnittDaten {
   vorgabeBeenden(vorgabeId: string): Promise<void>
   /** Final nochmal anstossen (z. B. nach einem Fehler oder einer Freigabe aus einer alten App-Version). */
   finalNeu(v: SVideo): Promise<void>
+  /** Alle Videos fuer den Flow (Reihenfolge macht naechstesVideo in lib/schnitt). */
+  warteschlange(): Promise<FlowVideo[]>
 }
 
 const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, schnitt_in_arbeit, chat_session, clients(name)'
@@ -160,5 +163,19 @@ export const supabaseDaten: SchnittDaten = {
       video_id: v.id, client_id: v.client_id, art: 'final', status: 'uebergeben',
       ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: `Freigegeben – Final exportieren (Vorschau v${v.vorschau_version ?? 1}, neu gestartet)`,
     }))
+  },
+  async warteschlange() {
+    const [{ data: vs, error }, { data: au }] = await Promise.all([
+      supabase.from('videos')
+        .select('id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, schnitt_in_arbeit, vorschau_version, vorschau_pfad, clients(active, deleted_at)')
+        .is('deleted_at', null).not('status', 'in', '(posted,planned)').not('vorschau_pfad', 'is', null),
+      supabase.from('video_aenderungen').select('video_id').is('deleted_at', null).in('chat_status', ['wartet', 'laeuft', 'gesendet']),
+    ])
+    if (error) throw new Error(error.message)
+    const laeuft = new Set(((au ?? []) as { video_id: string }[]).map((a) => a.video_id))
+    type Z = FlowVideo & { clients: { active: boolean | null; deleted_at: string | null } | null }
+    return ((vs ?? []) as unknown as Z[])
+      .filter((v) => v.clients && v.clients.active !== false && !v.clients.deleted_at)
+      .map(({ clients: _c, ...v }) => ({ ...v, auftrag_offen: laeuft.has(v.id) }))
   },
 }

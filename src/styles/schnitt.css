@@ -196,3 +196,158 @@
 .sr-kunde-link { font-size: 12px; word-break: break-all; background: var(--bg-sunken); border-radius: 10px; padding: 8px 10px; margin: 8px 0; user-select: all; }
 .sr-kunde .input { width: 100%; margin: 6px 0; }
 .sr-an-kunden { border-color: #ffb866; }
+/* =====================================================================
+   Schnittraum 2.0 (20.12.2026): Kino-Modus, großer Player, Handy wie TikTok,
+   Zonen, Flow. Eigene Vollbild-Ebene über dem App-Rahmen. Akzent: Augengrau.
+   ===================================================================== */
+.sr.kino {
+  --bg: #0a0e0f; --bg-card: #141a1c; --bg-card-hover: #1b2326; --bg-sunken: #0e1315; --bg-elev: #182022;
+  --text: #eef4f4; --text-muted: #b4c3c4; --text-dim: #7b8c8e; --border: #2a3538; --sep: #222b2e;
+  --fill: #24302f; --fill-2: #1c2527;
+  --akzent: #3D7A80; --akzent-tief: #326a6f; --akzent-soft: rgba(142,195,195,.14);
+  --glut: #8EC3C3; --glut-soft: rgba(142,195,195,.14); --rot: #ff5a52;
+  position: fixed; inset: 0; z-index: 900; max-width: none; margin: 0;
+  background: radial-gradient(120% 80% at 30% 0%, #13201f 0%, #0a0e0f 55%) fixed, #0a0e0f;
+  color: var(--text); overflow-y: auto; overflow-x: clip; overscroll-behavior: contain;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 0; -webkit-font-smoothing: antialiased;
+  animation: sr-rein .28s cubic-bezier(.22,.61,.36,1);
+}
+@keyframes sr-rein { from { opacity: 0; transform: translateY(8px) scale(.995); } }
+.sr.kino .input { background: var(--bg-sunken); color: var(--text); border-color: var(--border); }
+.sr.kino .input::placeholder { color: var(--text-dim); }
+.sr.kino .sr-laedt { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 30vh; }
+
+.sr.kino .sr-kopf { max-width: 1400px; margin: 0 auto 10px; }
+.sr.kino .sr-zurueck { background: var(--fill-2); color: var(--text); }
+.sr.kino .sr-titel strong { font-size: 16.5px; letter-spacing: -.01em; }
+.sr.kino .sr-version-chip { color: var(--glut); background: var(--glut-soft); }
+.sr-flow-chip { display: inline-flex; align-items: center; gap: 4px; border: none; border-radius: 999px; padding: 6px 11px; font-size: 12.5px; font-weight: 800; color: #0a0e0f; background: var(--glut); cursor: pointer; flex: none; }
+.sr.kino .sr-status { max-width: 1400px; margin: 0 auto 10px; background: var(--bg-card); color: var(--text-muted); }
+.sr.kino .sr-status.laeuft { background: rgba(142,195,195,.1); color: var(--glut); }
+.sr.kino .sr-status.neu { background: var(--akzent); color: #fff; }
+
+/* Bühne */
+.sr.kino .sr-buehne { max-width: 1400px; margin: 0 auto; gap: 18px; }
+.sr.kino .sr-player-spalte { display: flex; flex-direction: column; align-items: center; }
+.sr.kino .sr-player {
+  height: calc(100dvh - 210px); max-height: none; width: auto; aspect-ratio: 9 / 16; max-width: 100%;
+  border-radius: 22px; cursor: pointer; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06);
+}
+.sr.kino .sr-player.zielt { cursor: crosshair; box-shadow: 0 0 0 2px var(--glut), 0 30px 80px -30px rgba(0,0,0,.9); }
+.sr.kino.hoert .sr-player { box-shadow: 0 0 0 2px var(--rot), 0 30px 80px -30px rgba(255,90,82,.35); }
+.sr.kino .sr-zeitleiste, .sr.kino .sr-knoepfe, .sr-tasten { width: 100%; max-width: 520px; }
+.sr-tasten { margin: 6px 0 0; text-align: center; font-size: 11.5px; color: var(--text-dim); }
+.sr.kino .sr-knoepfe { gap: 10px; }
+.sr.kino .sr-knoepfe button { background: var(--fill-2); color: var(--text); }
+.sr.kino .sr-knoepfe .sr-play { background: #fff; color: #0a0e0f; }
+/* Mikro im Kino-Modus kraeftig */
+.sr.kino .sr-mikro { background: var(--akzent); }
+.sr.kino .sr-mikro.an { background: var(--rot); }
+.sr-mikro-gross { border-radius: 50% !important; background: var(--akzent) !important; color: #fff !important; }
+.sr-mikro-gross.an { background: var(--rot) !important; animation: sr-puls 1.2s ease-in-out infinite; }
+.sr.kino .sr-marke { background: var(--glut); }
+.sr.kino .sr-marke.neu { background: var(--rot); }
+.sr.kino .sr-leiste input[type=range] { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #fff var(--fort, 0%), rgba(255,255,255,.18) var(--fort, 0%)); }
+.sr.kino .sr-leiste input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.sr.kino .sr-leiste input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: none; border-radius: 50%; background: #fff; }
+
+/* Seite (Liste) */
+.sr.kino .sr-eingabe, .sr.kino .sr-liste { background: var(--bg-card); border: 1px solid rgba(255,255,255,.04); border-radius: 18px; }
+.sr.kino .sr-merk { background: var(--bg-card); }
+.sr.kino .sr-schnell-chip { background: var(--fill-2); color: var(--text); border-color: var(--border); }
+.sr.kino .sr-k.jetzt { background: var(--glut-soft); }
+.sr.kino .sr-frei { background: rgba(52,199,89,.14); color: #5fdc85; }
+.sr.kino .sr-aktionen .btn { min-height: 48px; font-size: 15.5px; }
+.sr-vorlaeufig { color: var(--text-muted); font-style: italic; }
+
+/* Mikro: Live-Anzeige */
+.sr-hoer { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; border: 1.5px solid var(--rot); border-radius: 14px; background: rgba(255,90,82,.08); color: var(--text); padding: 10px 14px; text-align: left; cursor: pointer; font-size: 15px; }
+.sr-hoer-text { flex: 1; min-width: 0; line-height: 1.35; }
+.sr-hoer-zeit { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--rot); }
+.sr-welle { display: inline-flex; align-items: center; gap: 3px; height: 22px; flex: none; }
+.sr-welle i { width: 3px; height: 100%; border-radius: 3px; background: var(--rot); animation: sr-welle .9s ease-in-out infinite; }
+.sr-welle i:nth-child(2) { animation-delay: .12s } .sr-welle i:nth-child(3) { animation-delay: .24s } .sr-welle i:nth-child(4) { animation-delay: .36s } .sr-welle i:nth-child(5) { animation-delay: .48s }
+@keyframes sr-welle { 0%, 100% { transform: scaleY(.25) } 50% { transform: scaleY(1) } }
+.sr-bild-mikro { position: absolute; left: 10px; right: 10px; top: 50%; transform: translateY(-50%); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 14px; border-radius: 18px; background: rgba(10,14,15,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; text-align: center; pointer-events: none; animation: sr-rein .2s ease; }
+.sr-bild-mikro-text { font-size: 16px; font-weight: 600; line-height: 1.35; max-height: 7.5em; overflow: hidden; }
+.sr-bild-mikro small { font-size: 12px; color: rgba(255,255,255,.65); }
+.sr-blitz { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: rgba(61,122,128,.92); color: #fff; font-size: 14px; font-weight: 700; pointer-events: none; animation: sr-blitz 1.4s ease forwards; }
+@keyframes sr-blitz { 0% { opacity: 0; transform: translate(-50%, 6px) } 15%, 75% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0 } }
+.sr.kino .sr-gross-play { width: 76px; height: 76px; margin: -38px 0 0 -38px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.25); }
+
+/* TikTok-/Insta-Zonen */
+.sr-zonen { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.sr-zone { position: absolute; background: rgba(255, 70, 90, .13); color: rgba(255,255,255,.8); }
+.sr-zone.oben { left: 0; right: 0; top: 0; display: flex; justify-content: center; align-items: flex-end; gap: 14px; padding-bottom: 6px; font-size: 12px; border-bottom: 1px dashed rgba(255,120,130,.55); }
+.sr-zone.oben span { opacity: .7; }
+.sr-zone.oben b { border-bottom: 2px solid rgba(255,255,255,.8); padding-bottom: 2px; }
+.sr-zone.rechts { right: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-around; border-left: 1px dashed rgba(255,120,130,.55); border-top: 1px dashed rgba(255,120,130,.55); border-bottom: 1px dashed rgba(255,120,130,.55); border-radius: 10px 0 0 10px; }
+.sr-zone.rechts i { width: 56%; aspect-ratio: 1; border-radius: 50%; background: rgba(255,255,255,.42); }
+.sr-zone.rechts i.profil { width: 70%; border: 2px solid rgba(255,255,255,.75); background: rgba(255,255,255,.2); }
+.sr-zone.unten { left: 0; bottom: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; padding: 0 6% 7%; border-top: 1px dashed rgba(255,120,130,.55); }
+.sr-zone.unten strong { font-size: 12.5px; }
+.sr-zone.unten .zeile { height: 7px; width: 85%; border-radius: 4px; background: rgba(255,255,255,.4); }
+.sr-zone.unten .zeile.kurz { width: 55%; }
+.sr-zone.unten small { font-size: 11px; opacity: .8; }
+.sr-zone-rand { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(255,70,90,.08) 0 4px, transparent 4px 8px); }
+.sr-zone-rand.links { left: 0; }
+.sr-zonen-knopf { position: absolute; top: 10px; right: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 5px; border: none; border-radius: 999px; padding: 5px 10px; background: rgba(10,14,15,.6); color: rgba(255,255,255,.85); font-size: 12px; font-weight: 700; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sr-zonen-knopf.an { color: #ffb3ba; }
+.sr.kino .sr-tipp-hinweis { z-index: 5; }
+
+/* Flow-Karte */
+.sr-flow { position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 20px; background: rgba(5,8,9,.6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: sr-rein .2s ease; }
+.sr-flow-karte { position: relative; width: min(420px, 100%); background: #141a1c; border: 1px solid rgba(255,255,255,.07); border-radius: 26px; padding: 26px 22px 20px; text-align: center; box-shadow: 0 40px 100px -30px #000; }
+.sr-flow-haken { width: 62px; height: 62px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; background: var(--akzent); color: #fff; animation: sr-plopp .35s cubic-bezier(.34,1.56,.64,1); }
+@keyframes sr-plopp { from { transform: scale(.4); opacity: 0 } }
+.sr-flow-karte h2 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.015em; }
+.sr-flow-info { margin: 0 0 14px; color: var(--text-muted); font-size: 14.5px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.sr-flow-ziel { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 16px; padding: 14px; border-radius: 16px; background: var(--bg-sunken); text-align: left; }
+.sr-flow-ziel small { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--glut); font-weight: 800; }
+.sr-flow-ziel strong { font-size: 16.5px; }
+.sr-flow-ziel span { font-size: 13px; color: var(--text-dim); }
+.sr-flow-knoepfe { display: flex; gap: 8px; }
+.sr-flow-knoepfe .btn { flex: 1; min-height: 48px; }
+.sr-flow-balken { height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; margin: 0 0 14px; }
+.sr-flow-balken i { display: block; height: 100%; background: var(--glut); transform-origin: left; animation: sr-balken linear forwards; }
+@keyframes sr-balken { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.sr-flow-tipp { margin: 12px 0 0; font-size: 12px; color: var(--text-dim); }
+.sr-flow-warte { margin: -4px 0 14px; font-size: 12.5px; color: var(--glut); }
+.sr-flow-zu { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border: none; border-radius: 50%; background: var(--fill-2); color: var(--text-muted); display: grid; place-items: center; cursor: pointer; }
+
+/* Daumen-Leiste (nur Handy) */
+.sr-daumen { display: none; }
+
+/* Mac / großer Bildschirm: Player volle Höhe links, Liste rechts eigenständig scrollbar */
+@media (min-width: 900px) {
+  .sr.kino { overflow: hidden; display: flex; flex-direction: column; padding: 16px 24px 0; }
+  .sr.kino .sr-kopf, .sr.kino .sr-status { width: 100%; flex: none; }
+  .sr.kino .sr-buehne { flex: 1; min-height: 0; width: 100%; align-items: stretch; }
+  .sr.kino .sr-player-spalte { width: auto; position: static; flex: 0 0 auto; }
+  .sr.kino .sr-player { height: calc(100dvh - 200px); }
+  .sr.kino .sr-seite { flex: 1; overflow-y: auto; padding: 0 4px 24px; max-width: 620px; scrollbar-width: thin; }
+}
+/* Handy: Video fast bildschirmfüllend, Liste darunter wie ein Blatt, Knöpfe unten am Daumen */
+@media (max-width: 899px) {
+  .sr.kino { padding: calc(env(safe-area-inset-top) + 6px) 10px calc(84px + env(safe-area-inset-bottom)); }
+  .sr.kino .sr-kopf { margin-bottom: 8px; }
+  .sr.kino .sr-player { height: calc(100dvh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: none; border-radius: 18px; }
+  .sr.kino .sr-titel small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sr-tasten { display: none; }
+  .sr.kino .sr-seite { position: relative; margin: 6px -10px 0; padding: 18px 10px 10px; border-radius: 24px 24px 0 0; background: #0f1416; scroll-margin-top: 8px; }
+  .sr.kino .sr-seite::before { content: ''; position: absolute; top: 7px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 4px; background: rgba(255,255,255,.18); }
+  .sr-aktionen-gross { display: none !important; }
+  .sr-daumen { position: fixed; left: 0; right: 0; bottom: 0; z-index: 920; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(10,14,15,.86); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid rgba(255,255,255,.06); }
+  .sr-daumen .btn { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 0 12px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+  .sr-daumen .sr-los { flex-grow: 1.6; }
+  .sr-daumen-liste { flex: none; display: inline-flex; align-items: center; gap: 2px; border: none; border-radius: 999px; padding: 0 14px; background: var(--fill-2); color: var(--text); font-weight: 800; font-size: 15px; }
+}
+
+.sr-blitz.warn { background: rgba(160,40,40,.92); white-space: normal; width: max-content; max-width: 86%; text-align: center; border-radius: 14px; animation-duration: 4s; }
+/* Kunden-Freigabe im Kino-Modus */
+.sr.kino .sr-status.kunde { background: rgba(255,170,60,.12); color: #ffc27a; }
+.sr.kino .sr-status.kunde.korrektur { background: rgba(255,170,60,.2); }
+.sr.kino .sr-status.kunde.freigegeben { background: rgba(52,199,89,.14); color: #5fdc85; }
+.sr.kino .sr-vom-kunden { color: #ffb15c; }
+.sr.kino .sr-an-kunden { background: rgba(255,170,60,.12); color: #ffc27a; }
+.sr-kunden-zeile { margin-top: 8px; }

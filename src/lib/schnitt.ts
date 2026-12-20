@@ -24,6 +24,16 @@ export interface Kommentar {
   vorschau_version?: number | null
   /** Kam vom Kunden ueber den Freigabe-Link (0097) */
   kunde_name?: string | null
+  /** Vorlaeufiger Text der Browser-Erkennung, bis Whisper fertig ist (0098). */
+  diktat_text?: string | null
+}
+
+/** Text einer Korrektur: Whisper-/getippter Text, sonst der vorlaeufige Diktat-Text. */
+export function korrekturInhalt(k: Pick<Kommentar, 'text' | 'diktat_text' | 'transkript_status'>): string {
+  const text = (k.text ?? '').trim()
+  const diktat = (k.diktat_text ?? '').trim()
+  const wartet = k.transkript_status === 'wartet' || k.transkript_status === 'laeuft'
+  return wartet || !text ? [text, diktat].filter(Boolean).join(' ') : text
 }
 
 /** Stand eines Videos im Schnitt (Anzeige unter /schnitt). Quelle: produktion_stufe + Mac-Dienst (0092). */
@@ -106,7 +116,7 @@ export function korrekturText(titel: string, kunde: string, datei: string | null
   const zeilen = mitZeit.map((k) => {
     const wann = k.bis_sekunde != null ? `${zeit(k.sekunde)}–${zeit(k.bis_sekunde)}` : zeit(k.sekunde)
     const wo = k.x != null && k.y != null ? ` [zeigt ungefähr auf: ${Math.round(k.x * 100)} % von links, ${Math.round(k.y * 100)} % von oben]` : ''
-    return `• bei ${wann} – ${k.text.trim()}${wo}`
+    return `• bei ${wann} – ${korrekturInhalt(k)}${wo}`
   })
   const einzeilig = (x: string) => x.replace(/[\r\n]+/g, ' ').trim()
   return [
@@ -114,7 +124,7 @@ export function korrekturText(titel: string, kunde: string, datei: string | null
     datei ? `Vorschau: ${einzeilig(datei)}` : null,
     '',
     ...zeilen,
-    ...allgemein.map((k) => `• allgemein – ${k.text.trim()}`),
+    ...allgemein.map((k) => `• allgemein – ${korrekturInhalt(k)}`),
   ].filter((z) => z !== null).join('\n')
 }
 
@@ -238,3 +248,51 @@ export function sammelPlan<V extends SammelVideo>(
   }
   return plan
 }
+
+// ---------- Flow (20.12.2026): nach Abschicken/Freigeben direkt zum naechsten Video
+
+export interface FlowVideo extends SchnittStand {
+  id: string
+  title: string | null
+  client_id: string
+  scheduled_date: string | null
+  /** Laeuft fuer das Video gerade ein Auftrag (Korrektur/Final)? */
+  auftrag_offen?: boolean
+}
+
+/** Wartet das Video auf Fassies Abnahme? (Vorschau da, nichts laeuft) */
+export function wartetAufAbnahme(v: FlowVideo): boolean {
+  return schnittLage(v) === 'vorschau' && !v.auftrag_offen
+}
+
+/**
+ * Naechstes Video im Flow: nur Videos, die auf Abnahme warten. Zuerst die in dieser
+ * Runde noch nicht gesehenen (gleicher Kunde zuerst, dann nach Deadline), danach die
+ * schon gesehenen, deren neue Version inzwischen da ist (in der Reihenfolge von damals).
+ */
+export function naechstesVideo(liste: FlowVideo[], aktuell: { id: string; client_id: string } | null, gesehen: string[]): FlowVideo | null {
+  const offen = liste.filter((v) => v.id !== aktuell?.id && wartetAufAbnahme(v))
+  const frist = (v: FlowVideo) => v.scheduled_date ?? '9999-12-31'
+  const neu = offen.filter((v) => !gesehen.includes(v.id)).sort((a, b) =>
+    Number(b.client_id === aktuell?.client_id) - Number(a.client_id === aktuell?.client_id) ||
+    frist(a).localeCompare(frist(b)) || (a.title ?? '').localeCompare(b.title ?? ''))
+  if (neu.length) return neu[0]
+  const wieder = offen.filter((v) => gesehen.includes(v.id)).sort((a, b) => gesehen.indexOf(a.id) - gesehen.indexOf(b.id))
+  return wieder[0] ?? null
+}
+
+// ---------- Sichere Zonen (20.12.2026): wo TikTok/Instagram ueber dem Video etwas einblenden.
+// Anteile vom 9:16-Bild (1080x1920). Gleiche Werte in agentur/Regeln/Sichere-Zonen.md und im Rohschnitt.
+export const SICHERE_ZONEN = {
+  /** oben: Statusleiste, "Folge ich | Für dich" (TikTok ~150 px) */
+  oben: 0.08,
+  /** unten: Name, Caption, Musik (TikTok ~ 420 px, Reels ~ 380 px) */
+  unten: 0.22,
+  /** rechts: Profilbild, Like, Kommentar, Speichern, Teilen (TikTok ~ 130 px breit) */
+  rechts: 0.12,
+  /** rechte Leiste vertikal von ... bis (Anteil der Hoehe) */
+  rechtsVon: 0.38,
+  rechtsBis: 0.78,
+  /** Rand links (Text nie ganz an die Kante) */
+  links: 0.04,
+} as const

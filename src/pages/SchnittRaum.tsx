@@ -12,15 +12,15 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, BadgeCheck, Bookmark, Check, Copy, Crosshair, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, UserCheck, X,
+  ArrowLeft, BadgeCheck, Bookmark, Check, ChevronUp, Copy, Crosshair, Eye, EyeOff, Layers, Loader2, Mic, Pause, Pencil, Play, RefreshCw, Send, SkipBack, SkipForward, Square, Trash2, UserCheck, X, Zap,
 } from 'lucide-react'
 import { anKundenSchicken, freigabeLink, freigabeNachricht, ladeFreigabe, statusText, whatsappLink, zurueckziehen, type KundenFreigabe } from '../lib/kundenFreigabe'
 import { supabase } from '../lib/supabase'
 import { dropbox, type Eintrag } from '../lib/medien'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
-import { aufnahmeMoeglich, diktatMoeglich, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
-import { zeit, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type Vorgabe } from '../lib/schnitt'
+import { aufnahmeMoeglich, diktatMoeglich, istIOS, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
+import { zeit, korrekturInhalt, naechstesVideo, SICHERE_ZONEN, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type FlowVideo, type Vorgabe } from '../lib/schnitt'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
@@ -36,26 +36,34 @@ interface EingabeSteuerung {
   abbruch: () => void
 }
 
-/** Textfeld + Mikro. Mikro = Diktat: Sprache steht sofort als Text im Feld (wie die
- *  Handy-Tastatur). Geht das im Browser nicht, nimmt es auf und der Mac schreibt um.
+/** Zustand des Mikros fuer die Anzeige im Bild (Handy: Live-Text ueber dem Video). */
+export interface MikroZustand { laeuft: boolean; text: string; sek: number }
+
+/** Textfeld + Mikro (20.12.2026). Mikro nimmt immer auf -> Whisper auf dem Mac schreibt sauber um
+ *  (kennt Kunden- und Schnittbegriffe). Am Mac zeigt die Browser-Erkennung dabei live einen
+ *  vorlaeufigen Text, den Whisper ersetzt. Am iPhone nur Aufnahme (beides zusammen stoert sich dort).
  *  Nach dem Stopp ist das Mikro immer komplett frei (Bluetooth-Kopfhoerer zurueck auf Musik). */
 const Eingabe = forwardRef<EingabeSteuerung, {
   platzhalter: string
   onStart?: () => void
-  onSpeichern: (text: string, audio: { blob: Blob; endung: string } | null) => Promise<boolean>
+  onSpeichern: (text: string, audio: { blob: Blob; endung: string } | null, vorlaeufig?: string) => Promise<boolean>
+  onZustand?: (z: MikroZustand) => void
+  onFehler?: (text: string) => void
   busy: boolean
   autoFokus?: React.MutableRefObject<HTMLTextAreaElement | null>
   kopf?: React.ReactNode
   schnell?: React.ReactNode
-}>(function Eingabe({ platzhalter, onStart, onSpeichern, busy, autoFokus, kopf, schnell }, steuerRef) {
+}>(function Eingabe({ platzhalter, onStart, onSpeichern, onZustand, onFehler, busy, autoFokus, kopf, schnell }, steuerRef) {
   const [text, setText] = useState('')
   const [aufnahme, setAufnahme] = useState<Aufnahme | null>(null)
   const [diktat, setDiktat] = useState<Diktat | null>(null)
+  const [live, setLive] = useState('')
   const [sek, setSek] = useState(0)
   const [fehler, setFehler] = useState('')
   const eigen = useRef<HTMLTextAreaElement | null>(null)
   const feld = autoFokus ?? eigen
   const basis = useRef('')
+  const liveRef = useRef('')
   const textRef = useRef('')
   textRef.current = text
   // aktueller Stand fuer Abbruch/Unmount (State ist in Callbacks oft veraltet)
@@ -67,6 +75,7 @@ const Eingabe = forwardRef<EingabeSteuerung, {
 
   const setzeAufnahme = (a: Aufnahme | null) => { aufnahmeRef.current = a; setAufnahme(a) }
   const setzeDiktat = (d: Diktat | null) => { diktatRef.current = d; setDiktat(d) }
+  const setzeLive = (t: string) => { liveRef.current = t; setLive(t) }
 
   useEffect(() => {
     if (!laeuft) return
@@ -74,22 +83,40 @@ const Eingabe = forwardRef<EingabeSteuerung, {
     const iv = setInterval(() => setSek((Date.now() - t0) / 1000), 200)
     return () => clearInterval(iv)
   }, [laeuft])
+  useEffect(() => { onZustand?.({ laeuft, text: live, sek }) }, [laeuft, live, sek, onZustand])
+  useEffect(() => { if (fehler) onFehler?.(fehler) }, [fehler, onFehler])
   // Seite verlassen: Mikro sofort frei
   useEffect(() => () => { runde.current++; aufnahmeRef.current?.abbrechen(); diktatRef.current?.abbrechen() }, [])
 
-  async function aufnahmeStarten() {
-    const meine = ++runde.current
+  async function aufnahmeStarten(meine: number) {
     startet.current = true
     try {
-      setSek(0)
       const a = await starteAufnahme()
       if (meine !== runde.current) { a.abbrechen(); return } // inzwischen abgebrochen
       setzeAufnahme(a)
     } catch {
-      if (meine === runde.current) setFehler('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das Mikro der Tastatur nutzen.')
+      if (meine !== runde.current) return
+      // Kein Mikro fuer die Aufnahme -> wenigstens das Diktat weiterlaufen lassen
+      if (!diktatRef.current) setFehler('Mikrofon nicht erlaubt – in den Browser-Einstellungen freigeben oder das Mikro der Tastatur nutzen.')
     } finally {
       if (meine === runde.current) startet.current = false
     }
+  }
+
+  function diktatStarten(meine: number, nurVorschau: boolean) {
+    try {
+      const d = starteDiktat(
+        (t) => { if (meine === runde.current) setzeLive(t) },
+        () => {
+          if (meine !== runde.current) return
+          setzeDiktat(null)
+          setzeLive('')
+          // Nur Diktat und es geht nicht (z. B. Home-Bildschirm-App) -> doch aufnehmen
+          if (!nurVorschau && aufnahmeMoeglich() && !aufnahmeRef.current && !startet.current) aufnahmeStarten(meine)
+        },
+      )
+      setzeDiktat(d)
+    } catch { /* Vorschau ist nur Zusatz */ }
   }
 
   function abbruch() {
@@ -99,30 +126,32 @@ const Eingabe = forwardRef<EingabeSteuerung, {
     diktatRef.current?.abbrechen()
     setzeAufnahme(null)
     setzeDiktat(null)
+    setzeLive('')
     setText(basis.current)
   }
 
   async function stoppen() {
     const d = diktatRef.current
-    if (d) {
-      setzeDiktat(null)
-      const gesagt = await d.stopp()
-      const ganz = [basis.current.trim(), gesagt].filter(Boolean).join(' ')
-      setText(ganz)
-      if (!gesagt) { setFehler('Nichts verstanden – nochmal versuchen.'); return }
-      if (await onSpeichern(ganz, null)) setText('')
-      return
-    }
     const a = aufnahmeRef.current
-    if (a) {
-      setzeAufnahme(null)
-      const r = await a.stopp()
-      if (r.sekunden < 0.6 || r.blob.size < 1500) { setFehler('Zu kurz – Mikro antippen, sprechen, nochmal antippen.'); return }
-      if (await onSpeichern(textRef.current, { blob: r.blob, endung: r.endung })) setText('')
+    if (!d && !a) { if (startet.current) abbruch(); return } // Mikro-Freigabe noch offen -> nichts zu merken
+    runde.current++
+    startet.current = false
+    setzeDiktat(null)
+    setzeAufnahme(null)
+    const [gesagt, r] = await Promise.all([d ? d.stopp() : Promise.resolve(''), a ? a.stopp() : Promise.resolve(null)])
+    const vorlaeufig = (gesagt || liveRef.current).trim()
+    setzeLive('')
+    if (r) {
+      if (r.sekunden < 0.6 || r.blob.size < 1500) { setText(basis.current); setFehler('Zu kurz – Mikro antippen, sprechen, nochmal antippen.'); return }
+      if (await onSpeichern(basis.current, { blob: r.blob, endung: r.endung }, vorlaeufig)) setText('')
+      else setText([basis.current.trim(), vorlaeufig].filter(Boolean).join(' '))
       return
     }
-    // Aufnahme startet noch (Mikro-Freigabe offen) -> nichts zu merken
-    if (startet.current) abbruch()
+    // nur Diktat (Browser ohne Aufnahme)
+    const ganz = [basis.current.trim(), vorlaeufig].filter(Boolean).join(' ')
+    setText(ganz)
+    if (!vorlaeufig) { setFehler('Nichts verstanden – nochmal versuchen.'); return }
+    if (await onSpeichern(ganz, null)) setText('')
   }
 
   function starten() {
@@ -130,24 +159,16 @@ const Eingabe = forwardRef<EingabeSteuerung, {
     setFehler('')
     onStart?.()
     basis.current = textRef.current
-    if (!diktatMoeglich()) { aufnahmeStarten(); return }
-    const meine = ++runde.current
+    setzeLive('')
     setSek(0)
-    try {
-      const d = starteDiktat(
-        (t) => { if (meine === runde.current) setText([basis.current.trim(), t].filter(Boolean).join(' ')) },
-        () => {
-          if (meine !== runde.current) return
-          // Spracherkennung laeuft hier nicht (z. B. Home-Bildschirm-App) -> aufnehmen, Mac schreibt um
-          setzeDiktat(null)
-          setText(basis.current)
-          aufnahmeStarten()
-        },
-      )
-      setzeDiktat(d)
-    } catch {
-      aufnahmeStarten()
+    const meine = ++runde.current
+    if (aufnahmeMoeglich()) {
+      aufnahmeStarten(meine)
+      if (diktatMoeglich() && !istIOS()) diktatStarten(meine, true)
+      return
     }
+    if (diktatMoeglich()) { diktatStarten(meine, false); return }
+    setFehler('Dieser Browser kann kein Mikro – bitte tippen.')
   }
 
   async function mikro() {
@@ -171,18 +192,21 @@ const Eingabe = forwardRef<EingabeSteuerung, {
   return (
     <div className="sr-eingabe">
       {kopf}
-      {aufnahme ? (
-        <button className="sr-aufnahme" onClick={mikro}>
-          <span className="sr-punkt" /> Aufnahme {zeit(sek)} – antippen zum Speichern
+      {laeuft ? (
+        <button className="sr-hoer" onClick={mikro}>
+          <span className="sr-welle" aria-hidden><i /><i /><i /><i /><i /></span>
+          <span className="sr-hoer-text">
+            {[basis.current.trim(), live].filter(Boolean).join(' ') || (aufnahme ? 'Ich höre zu …' : 'Sprich einfach …')}
+          </span>
+          <span className="sr-hoer-zeit">{zeit(sek)}</span>
         </button>
       ) : (
         <textarea
           ref={feld}
-          className={`input ${diktat ? 'sr-diktat' : ''}`}
-          rows={diktat ? 3 : 2}
-          placeholder={diktat ? 'Sprich einfach – der Text erscheint hier …' : platzhalter}
+          className="input"
+          rows={2}
+          placeholder={platzhalter}
           value={text}
-          readOnly={!!diktat}
           enterKeyHint="send"
           onFocus={onStart}
           onChange={(e) => setText(e.target.value)}
@@ -193,7 +217,7 @@ const Eingabe = forwardRef<EingabeSteuerung, {
         />
       )}
       <div className="sr-eingabe-fuss">
-        {diktat && <span className="sr-hinweis sr-hoert"><span className="sr-punkt" /> Hört zu {zeit(sek)} – Mikro antippen zum Merken</span>}
+        {laeuft && <span className="sr-hinweis sr-hoert">{aufnahme ? 'Whisper schreibt gleich sauber um' : 'Live-Erkennung'} · Mikro antippen zum Merken</span>}
         {fehler && <span className="sr-hinweis">{fehler}</span>}
         {laeuft && <button className="btn btn-sm" onClick={abbruch}><X size={14} />Verwerfen</button>}
         {(diktatMoeglich() || aufnahmeMoeglich()) && (
@@ -233,8 +257,8 @@ const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoe
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); fertig() } }} />
         ) : (
           <span onClick={() => !umschreiben && setBearbeiten(true)}>
-            {k.text || (umschreiben ? '' : '—')}
-            {umschreiben && <em className="sr-umschreiben"><Loader2 size={13} className="dreht" /> Sprache wird umgeschrieben …</em>}
+            {umschreiben ? <span className="sr-vorlaeufig">{korrekturInhalt(k)}</span> : (k.text || '—')}
+            {umschreiben && <em className="sr-umschreiben"><Loader2 size={13} className="dreht" /> Whisper schreibt um …</em>}
           </span>
         )}
         <small>
@@ -390,7 +414,48 @@ function auftragText(a: Auftrag | null, stufe: string | null): { text: string; a
   }
 }
 
-export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; demoId?: string } = {}) {
+// ---------- Flow-Zustand (gilt fuer die laufende Sitzung im Browser-Tab)
+const FLOW = 'schnitt-flow'
+const GESEHEN = 'schnitt-flow-gesehen'
+function flowAn(): boolean { try { return sessionStorage.getItem(FLOW) === '1' } catch { return false } }
+function setzeFlow(an: boolean) {
+  try {
+    if (an) sessionStorage.setItem(FLOW, '1')
+    else { sessionStorage.removeItem(FLOW); sessionStorage.removeItem(GESEHEN) }
+  } catch { /* egal */ }
+}
+function flowGesehen(): string[] { try { return JSON.parse(sessionStorage.getItem(GESEHEN) ?? '[]') as string[] } catch { return [] } }
+function flowMerke(id: string) {
+  try { sessionStorage.setItem(GESEHEN, JSON.stringify([...flowGesehen().filter((x) => x !== id), id].slice(-200))) } catch { /* egal */ }
+}
+
+/** TikTok-/Insta-Zonen halbtransparent ueber dem Video (wie die App es spaeter ueberdeckt). */
+function Zonen({ name }: { name: string }) {
+  const z = SICHERE_ZONEN
+  const pct = (x: number) => `${x * 100}%`
+  return (
+    <div className="sr-zonen" aria-hidden>
+      <div className="sr-zone oben" style={{ height: pct(z.oben) }}><span>Folge ich</span><b>Für dich</b></div>
+      <div className="sr-zone rechts" style={{ width: pct(z.rechts), top: pct(z.rechtsVon), height: pct(z.rechtsBis - z.rechtsVon) }}>
+        <i className="profil" /><i /><i /><i /><i />
+      </div>
+      <div className="sr-zone unten" style={{ height: pct(z.unten), right: pct(z.rechts) }}>
+        <strong>@{name.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '')}</strong>
+        <span className="zeile" /><span className="zeile kurz" />
+        <small>♫ Originalton</small>
+      </div>
+      <div className="sr-zone-rand links" style={{ width: pct(z.links) }} />
+    </div>
+  )
+}
+
+/** Eigener Schluessel je Video: beim Weiterspringen im Flow startet der Player frisch. */
+export default function SchnittRaumSeite(props: { daten?: SchnittDaten; demoId?: string } = {}) {
+  const { id } = useParams<{ id: string }>()
+  return <SchnittRaum key={props.demoId ?? id} {...props} />
+}
+
+function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; demoId?: string } = {}) {
   const { id: paramId } = useParams<{ id: string }>()
   const id = demoId ?? paramId
   const navigate = useNavigate()
@@ -438,7 +503,22 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const [merkeK, setMerkeK] = useState<Kommentar | null>(null)
   const [freigabe, setFreigabe] = useState<KundenFreigabe | null>(null)
   const [kundenPanel, setKundenPanel] = useState(false)
+  const [stelleWahl, setStelleWahl] = useState(false)
+  const [zonen, setZonen] = useState(() => { try { return localStorage.getItem('schnitt-zonen') !== 'aus' } catch { return true } })
+  const [mikro, setMikro] = useState<MikroZustand>({ laeuft: false, text: '', sek: 0 })
+  const [blitzText, setBlitzText] = useState('')
+  const blitzTimer = useRef<number | null>(null)
+  const seiteRef = useRef<HTMLDivElement>(null)
   const tag = heuteIso()
+  useEffect(() => { try { localStorage.setItem('schnitt-zonen', zonen ? 'an' : 'aus') } catch { /* egal */ } }, [zonen])
+  const [blitzArt, setBlitzArt] = useState<'ok' | 'warn'>('ok')
+  function blitz(text: string, art: 'ok' | 'warn' = 'ok') {
+    setBlitzText(text)
+    setBlitzArt(art)
+    if (blitzTimer.current) clearTimeout(blitzTimer.current)
+    blitzTimer.current = window.setTimeout(() => setBlitzText(''), art === 'warn' ? 4000 : 1400)
+  }
+  const warnung = useCallback((text: string) => blitz(text, 'warn'), [])
 
   // ---------- Laden
   const ladeVideo = useCallback(async () => {
@@ -593,13 +673,20 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     pause()
     if (ab == null) setAb(ref.current?.currentTime ?? t)
   }
+  /** Tipp aufs Bild (20.12.2026), wie die Leertaste: laeuft -> anhalten + Mikro an; Mikro an -> merken + weiter;
+   *  angehalten -> weiter. Nur nach "Stelle" markiert der Tipp eine Stelle im Bild. */
   function bildTipp(e: React.MouseEvent<HTMLDivElement>) {
     const el = ref.current
     if (!el) return
-    if (!el.paused) { el.pause(); setAb(el.currentTime); return }
-    const r = e.currentTarget.getBoundingClientRect()
-    setPunkt({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
-    if (ab == null) setAb(el.currentTime)
+    if (stelleWahl) {
+      const r = e.currentTarget.getBoundingClientRect()
+      setPunkt({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height })
+      if (ab == null) setAb(el.currentTime)
+      setStelleWahl(false)
+      setHinweis('')
+      return
+    }
+    leertaste()
   }
   function bereich() {
     const jetzt = ref.current?.currentTime ?? t
@@ -609,7 +696,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   }
   function zuruecksetzen() { setAb(null); setBis(null); setPunkt(null); setHinweis('') }
 
-  async function speichere(text: string, audio: { blob: Blob; endung: string } | null, allgemein: boolean): Promise<boolean> {
+  async function speichere(text: string, audio: { blob: Blob; endung: string } | null, allgemein: boolean, vorlaeufig?: string): Promise<boolean> {
     if (!id || (!text.trim() && !audio)) return false
     setBusy(true)
     setHinweis('')
@@ -623,11 +710,12 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
       video_id: id, datei: ausSpeicher ? video?.vorschau_datei ?? null : datei, vorschau_version: ausSpeicher ? geladenVersion : null,
       sekunde: Number(sek.toFixed(2)), bis_sekunde: !allgemein && bis != null ? Number(bis.toFixed(2)) : null,
       x: allgemein ? null : punkt?.x ?? null, y: allgemein ? null : punkt?.y ?? null,
-      text: text.trim(), allgemein, standbild: bild, audio_pfad, transkript_status: audio ? 'wartet' : null, member_id: memberId,
+      text: text.trim(), diktat_text: audio && vorlaeufig?.trim() ? vorlaeufig.trim() : null, allgemein, standbild: bild, audio_pfad, transkript_status: audio ? 'wartet' : null, member_id: memberId,
     }).then(() => null, (e: Error) => e)
     setBusy(false)
     if (error) { setHinweis(error.message); return false }
     ladeKommentare()
+    blitz('Gemerkt')
     if (!allgemein) {
       zuruecksetzen()
       ref.current?.play().catch(() => {}) // anhalten, sagen, weiterschauen
@@ -664,18 +752,33 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const nochOffen = neu.length + mitgehende.length
 
   async function abschicken() {
-    if (!video || !nochOffen) return
-    if (wartetAufText && !confirm('Eine Sprachnachricht wird noch umgeschrieben. Trotzdem jetzt abschicken?')) return
+    if (!video || !nochOffen || !id) return
+    haupt.current?.abbruch()
     setBusy(true)
+    // Whisper ist meist nach 2-3 s fertig -> kurz warten statt nachzufragen (max. 30 s)
+    let liste = neu
+    if (wartetAufText) {
+      setHinweis('Whisper schreibt noch um – schicke gleich ab …')
+      const bis = Date.now() + 30_000
+      while (Date.now() < bis) {
+        await new Promise((r) => setTimeout(r, 1500))
+        const frisch = await daten.ladeKommentare(id)
+        setKommentare(frisch)
+        liste = frisch.filter((k) => !k.erledigt && !k.aenderung_id)
+        if (!liste.some((k) => k.transkript_status === 'wartet' || k.transkript_status === 'laeuft')) break
+      }
+      setHinweis('')
+    }
     const kunde = video.clients?.name ?? 'Kunde'
-    const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, neu) + vorgabenText(mitgehende)
+    const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, liste) + vorgabenText(mitgehende)
     let a: Auftrag
-    try { a = await daten.abschicken(video, zettel, neu.map((k) => k.id), mitgehende.map((g) => g.id)) } catch (e) { setBusy(false); setHinweis((e as Error).message); return }
+    try { a = await daten.abschicken(video, zettel, liste.map((k) => k.id), mitgehende.map((g) => g.id)) } catch (e) { setBusy(false); setHinweis((e as Error).message); return }
     setVideo({ ...video, produktion_stufe: 'feinschliff' })
     setAuftrag(a)
     setBusy(false)
     ladeKommentare()
     ladeVorgaben()
+    fertigMitVideo('abgeschickt')
   }
 
   async function merken(g: { text: string; serie: string | null; automatisch: boolean; vorbild: boolean }) {
@@ -717,9 +820,64 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
     if (neu.length && !confirm(`${neu.length} Korrekturen sind noch nicht abgeschickt. Trotzdem freigeben?`)) return
     if (!neu.length && mitgehende.length && !confirm(`${mitgehende.length} Serien-Vorgabe(n) wurden bei diesem Video noch nicht umgesetzt. Trotzdem freigeben?`)) return
     try { await daten.freigeben(video, memberId) } catch (e) { setHinweis((e as Error).message); return }
-    if (demoId) setVideo({ ...video, produktion_stufe: 'fertig' })
-    else navigate('/schnitt')
+    setVideo({ ...video, produktion_stufe: 'fertig' })
+    fertigMitVideo('freigegeben')
   }
+
+  // ---------- Flow (20.12.2026): fertig mit einem Video -> einmal fragen, im Flow automatisch weiter
+  const [flow, setFlow] = useState<{ art: 'abgeschickt' | 'freigegeben'; ziel: FlowVideo | null; laedt: boolean; sek: number | null; durch: boolean } | null>(null)
+  const flowTimer = useRef<number | null>(null)
+  const stoppeFlowTimer = () => { if (flowTimer.current) { clearInterval(flowTimer.current); flowTimer.current = null } }
+  useEffect(() => stoppeFlowTimer, [])
+
+  async function sucheNaechstes(): Promise<FlowVideo | null> {
+    try { return naechstesVideo(await daten.warteschlange(), video, flowGesehen()) } catch { return null }
+  }
+  function oeffne(ziel: FlowVideo) {
+    stoppeFlowTimer()
+    if (demoId) { setFlow(null); setHinweis(`Demo: jetzt käme „${ziel.title}“`); return }
+    navigate(`/schnitt/${ziel.id}`)
+  }
+  async function fertigMitVideo(art: 'abgeschickt' | 'freigegeben') {
+    if (id) flowMerke(id)
+    wollteSpielen.current = false
+    pause()
+    const an = flowAn()
+    setFlow({ art, ziel: null, laedt: true, sek: null, durch: false })
+    const ziel = await sucheNaechstes()
+    if (!an) { setFlow({ art, ziel, laedt: false, sek: null, durch: !ziel }); return }
+    if (!ziel) { setFlow({ art, ziel: null, laedt: false, sek: null, durch: true }); return }
+    // Im Flow: nach 2 s von selbst weiter
+    let rest = 2
+    setFlow({ art, ziel, laedt: false, sek: rest, durch: false })
+    stoppeFlowTimer()
+    flowTimer.current = window.setInterval(() => {
+      rest -= 1
+      if (rest <= 0) { oeffne(ziel); return }
+      setFlow((f) => (f ? { ...f, sek: rest } : f))
+    }, 1000)
+  }
+  function flowWeiter() {
+    setzeFlow(true)
+    if (flow?.ziel) oeffne(flow.ziel)
+  }
+  function hierbleiben() { stoppeFlowTimer(); setFlow(null) }
+  function flowBeenden() { stoppeFlowTimer(); setzeFlow(false); setFlow(null); navigate('/schnitt') }
+
+  // Alles durch: auf die naechste fertige Vorschau warten und dann von selbst oeffnen
+  const wartetAufNaechstes = !!flow?.durch && flowAn()
+  useEffect(() => {
+    if (!wartetAufNaechstes) return
+    let aus = false
+    const pruefe = async () => {
+      if (document.visibilityState !== 'visible') return
+      const ziel = await sucheNaechstes()
+      if (ziel && !aus) oeffne(ziel)
+    }
+    const iv = setInterval(pruefe, 8000)
+    return () => { aus = true; clearInterval(iv) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wartetAufNaechstes])
 
   async function finalNeuStarten() {
     if (!video) return
@@ -780,12 +938,28 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
   const finalHaengt = video?.produktion_stufe === 'fertig' && braucheFinal(video.dropbox_pfad) &&
     (auftrag?.art === 'final' ? auftrag.chat_status === 'fehler' : true)
 
-  if (laedt) return <div className="sr-laedt">Lade Video …</div>
-  if (!video) return <div className="sr-laedt">{fehler || 'Video nicht gefunden.'}</div>
+  if (laedt) return <div className="sr kino"><div className="sr-laedt"><Loader2 size={22} className="dreht" /> Lade Video …</div></div>
+  if (!video) return <div className="sr kino"><div className="sr-laedt">{fehler || 'Video nicht gefunden.'}<button className="btn" onClick={() => navigate('/schnitt')}>Zur Liste</button></div></div>
   const lage = deadlineLage(video.scheduled_date, tag)
+  const imFlow = flowAn()
+  const aktionen = (
+    <>
+      <button className="btn btn-primary sr-los" onClick={abschicken} disabled={!nochOffen || busy}>
+        {busy ? <Loader2 size={16} className="dreht" /> : <Send size={16} />}
+        {nochOffen ? `Abschicken (${neu.length}${mitgehende.length ? ` + ${mitgehende.length}` : ''})` : 'Nichts Neues'}
+      </button>
+      {finalHaengt ? (
+        <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu</button>
+      ) : (
+        <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
+          {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt</>}
+        </button>
+      )}
+    </>
+  )
 
   return (
-    <div className="sr">
+    <div className={`sr kino ${mikro.laeuft ? 'hoert' : ''}`}>
       <div className="sr-kopf">
         <button className="sr-zurueck" onClick={() => navigate('/schnitt')} aria-label="Zurück"><ArrowLeft size={20} /></button>
         <div className="sr-titel">
@@ -794,6 +968,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             {video.clients?.name} · {schnittLageText(video)} · <span className={`sl-frist ${lage}`}>{deadlineText(video.scheduled_date, tag)}</span>
           </small>
         </div>
+        {imFlow && <button className="sr-flow-chip" onClick={() => { if (confirm('Flow beenden?')) flowBeenden() }} title="Flow beenden"><Zap size={13} fill="currentColor" />Flow</button>}
         {ausSpeicher && geladenVersion != null && <span className="sr-version-chip" title={video.vorschau_datei ?? ''}>v{geladenVersion}</span>}
       </div>
 
@@ -817,7 +992,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
               {dateien.map((d, i) => <option key={d.pfad} value={d.pfad}>{i === 0 ? 'Neueste: ' : ''}{d.name}</option>)}
             </select>
           )}
-          <div className="sr-player" onClick={bildTipp}>
+          <div className={`sr-player ${stelleWahl ? 'zielt' : ''}`} onClick={bildTipp}>
             {src ? (
               <video
                 key={src}
@@ -844,20 +1019,34 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             ) : (
               <div className="sr-kein">{fehler || 'Vorschau wird geladen …'}</div>
             )}
+            {zonen && src && <Zonen name={video.clients?.name ?? 'kunde'} />}
             {spielFehler && <div className="sr-spielfehler">{spielFehler}</div>}
             {stumm && !spielFehler && <div className="sr-stumm">Ton am Gerät gestört – läuft ohne Ton</div>}
             {puffert && spielt && <div className="sr-puffer"><Loader2 size={28} className="dreht" /></div>}
-            {!spielt && src && !puffert && (
+            {!spielt && src && !puffert && !mikro.laeuft && !stelleWahl && (
               <button className="sr-gross-play" onClick={(e) => { e.stopPropagation(); umschalten() }} aria-label="Abspielen"><Play size={30} fill="currentColor" /></button>
             )}
             {sichtbarePunkte.map((k) => <span key={k.id} className="sr-pin alt" style={{ left: `${k.x! * 100}%`, top: `${k.y! * 100}%` }} title={k.text} />)}
             {punkt && <span className="sr-pin neu" style={{ left: `${punkt.x * 100}%`, top: `${punkt.y * 100}%` }} />}
+            {stelleWahl && <div className="sr-tipp-hinweis">Tipp auf die Stelle im Bild</div>}
+            {mikro.laeuft && (
+              <div className="sr-bild-mikro">
+                <span className="sr-welle" aria-hidden><i /><i /><i /><i /><i /></span>
+                <span className="sr-bild-mikro-text">{mikro.text || 'Ich höre zu …'}</span>
+                <small>{zeit(markerZeit)} · tippen zum Merken</small>
+              </div>
+            )}
+            {blitzText && !mikro.laeuft && <div className={`sr-blitz ${blitzArt}`}>{blitzArt === 'ok' ? <Check size={16} /> : <Mic size={15} />}{blitzText}</div>}
+            <button className={`sr-zonen-knopf ${zonen ? 'an' : ''}`} onClick={(e) => { e.stopPropagation(); setZonen((x) => !x) }} title={zonen ? 'TikTok-Zonen ausblenden' : 'TikTok-Zonen zeigen'} aria-label="TikTok-Zonen">
+              {zonen ? <Eye size={15} /> : <EyeOff size={15} />}<span>Zonen</span>
+            </button>
           </div>
 
           <div className="sr-zeitleiste">
             <span className="sr-zeit">{zeit(t)}</span>
             <div className="sr-leiste">
-              <input type="range" min={0} max={dauer || 0} step={0.05} value={t} onChange={(e) => { pause(); springe(Number(e.target.value)) }} aria-label="Zeitleiste" />
+              <input type="range" min={0} max={dauer || 0} step={0.05} value={t} onChange={(e) => { pause(); springe(Number(e.target.value)) }} aria-label="Zeitleiste"
+                style={{ ['--fort' as string]: `${dauer ? (t / dauer) * 100 : 0}%` }} />
               {dauer > 0 && mitZeit.map((k) => (
                 <button key={k.id} className="sr-marke" style={{ left: `${(k.sekunde / dauer) * 100}%`, width: k.bis_sekunde ? `${((k.bis_sekunde - k.sekunde) / dauer) * 100}%` : undefined }}
                   onClick={() => springeZu(k)} title={`${zeit(k.sekunde)} ${k.text}`} />
@@ -868,27 +1057,33 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
           </div>
 
           <div className="sr-knoepfe">
+            <button className="sr-tempo" onClick={() => setTempo((x) => (x === 1 ? 0.5 : 1))}>{tempo === 1 ? '1×' : '½×'}</button>
             <button onClick={() => springe(t - 2)} aria-label="2 Sekunden zurück"><SkipBack size={18} /></button>
             <button className="sr-play" onClick={umschalten} aria-label={spielt ? 'Pause' : 'Abspielen'}>{spielt ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}</button>
             <button onClick={() => springe(t + 2)} aria-label="2 Sekunden vor"><SkipForward size={18} /></button>
-            <button className="sr-tempo" onClick={() => setTempo((x) => (x === 1 ? 0.5 : 1))}>{tempo === 1 ? '1×' : '½×'}</button>
+            <button className={`sr-mikro-gross ${mikro.laeuft ? 'an' : ''}`} onClick={leertaste} aria-label={mikro.laeuft ? 'Merken und weiter' : 'Anhalten und einsprechen'}>
+              {mikro.laeuft ? <Square size={16} fill="currentColor" /> : <Mic size={18} />}
+            </button>
           </div>
+          <p className="sr-tasten">Leertaste oder Tipp aufs Video: anhalten + sprechen · nochmal: merken + weiter</p>
         </div>
 
-        <div className="sr-seite">
+        <div className="sr-seite" ref={seiteRef}>
           <Eingabe
             ref={haupt}
             schnell={schnellKnoepfe(false)}
             platzhalter={spielt ? 'Anhalten und sagen oder schreiben, was nicht passt' : `Was passt bei ${zeit(markerZeit)} nicht?`}
             onStart={merkeStelle}
-            onSpeichern={(text, audio) => speichere(text, audio, false)}
+            onSpeichern={(text, audio, vorl) => speichere(text, audio, false, vorl)}
+            onZustand={setMikro}
+            onFehler={warnung}
             busy={busy}
             autoFokus={textFeld}
             kopf={
               <div className="sr-eingabe-kopf">
                 <span className="sr-bei">Korrektur bei <b>{zeit(markerZeit)}</b>{bis != null && <> bis <b>{zeit(bis)}</b></>}</span>
                 <button className={`sr-mini ${bis != null ? 'an' : ''}`} onClick={bereich}>{bis != null ? 'Bereich ✓' : ab != null && hinweis ? 'Ende setzen' : 'Bereich'}</button>
-                <button className={`sr-mini ${punkt ? 'an' : ''}`} onClick={() => (punkt ? setPunkt(null) : (merkeStelle(), setHinweis('Tipp aufs Bild, um die Stelle zu markieren')))}><Crosshair size={14} />{punkt ? 'Stelle ✓' : 'Stelle'}</button>
+                <button className={`sr-mini ${punkt || stelleWahl ? 'an' : ''}`} onClick={() => { if (punkt) { setPunkt(null); return } merkeStelle(); setStelleWahl((x) => !x) }}><Crosshair size={14} />{punkt ? 'Stelle ✓' : 'Stelle'}</button>
               </div>
             }
           />
@@ -913,9 +1108,9 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             </div>
           )}
 
-          <div className="sr-liste">
+          <div className="sr-liste" id="sr-korrekturen">
             <div className="sr-liste-kopf"><h3>Korrekturen</h3><span>{mitZeit.length} mit Zeit{neu.length ? ` · ${neu.length} neu` : ''}</span></div>
-            {mitZeit.length === 0 && <p className="muted sr-leer">Noch nichts. Anhalten, Mikro antippen, sagen was nicht passt, weiterschauen.</p>}
+            {mitZeit.length === 0 && <p className="muted sr-leer">Noch nichts. Tipp aufs Video (oder Leertaste), sag was nicht passt, nochmal tippen – weiter geht's.</p>}
             {mitZeit.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
           </div>
 
@@ -923,7 +1118,7 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             <div className="sr-liste-kopf"><h3>Allgemein</h3><span>Ton, Musik, Tempo …</span></div>
             {allgemeine.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
             <div className="sr-allgemein-eingabe">
-              <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio) => speichere(text, audio, true)} busy={busy} schnell={schnellKnoepfe(true)} />
+              <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio, vorl) => speichere(text, audio, true, vorl)} busy={busy} schnell={schnellKnoepfe(true)} />
             </div>
           </div>
 
@@ -934,25 +1129,69 @@ export default function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?:
             </div>
           )}
 
-          <div className="sr-aktionen">
-            <button className="btn btn-primary" onClick={abschicken} disabled={!nochOffen || busy}>
-              <Send size={16} />{nochOffen ? `Korrektur abschicken (${neu.length}${mitgehende.length ? ` + ${mitgehende.length} Vorgabe${mitgehende.length > 1 ? 'n' : ''}` : ''})` : 'Nichts Neues'}
-            </button>
-            {video.produktion_stufe !== 'fertig' && video.vorschau_pfad && !demoId && (
+          <div className="sr-aktionen sr-aktionen-gross">{aktionen}</div>
+          {video.produktion_stufe !== 'fertig' && video.vorschau_pfad && !demoId && (
+            <div className="sr-aktionen sr-kunden-zeile">
               <button className="btn sr-an-kunden" onClick={() => setKundenPanel((x) => !x)}>
                 <UserCheck size={16} />{freigabe && freigabe.status !== 'freigegeben' ? (freigabe.status === 'korrektur' || (freigabe.vorschau_version ?? 0) !== (video.vorschau_version ?? 0) ? `Neue Version an ${freigabe.empfaenger}` : `Link an ${freigabe.empfaenger}`) : 'An Kunden zur Freigabe'}
               </button>
-            )}
-            {finalHaengt ? (
-              <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu starten</button>
-            ) : (
-              <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
-                {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt – freigeben</>}
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Handy: Daumen-Leiste unten */}
+      <div className="sr-daumen">
+        <button className="sr-daumen-liste" onClick={() => seiteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          <ChevronUp size={16} />{offen.length}
+        </button>
+        {aktionen}
+      </div>
+
+      {flow && (
+        <div className="sr-flow" role="dialog" aria-label="Wie geht's weiter?">
+          <div className="sr-flow-karte">
+            <div className="sr-flow-haken">{flow.art === 'freigegeben' ? <BadgeCheck size={30} /> : <Send size={26} />}</div>
+            <h2>{flow.art === 'freigegeben' ? 'Freigegeben' : 'Korrektur ist raus'}</h2>
+            {flow.laedt ? (
+              <p className="sr-flow-info"><Loader2 size={15} className="dreht" /> Suche das nächste Video …</p>
+            ) : flow.durch ? (
+              <>
+                <p className="sr-flow-info">{imFlow ? 'Alles durch. Sobald die nächste Vorschau fertig ist, geht es hier von selbst weiter.' : 'Gerade wartet kein weiteres Video auf dich.'}</p>
+                {imFlow && <div className="sr-flow-warte"><span className="sl-live" /> wartet auf neue Vorschau …</div>}
+                <div className="sr-flow-knoepfe">
+                  <button className="btn" onClick={() => { stoppeFlowTimer(); navigate('/schnitt') }}>Zur Liste</button>
+                  {imFlow && <button className="btn" onClick={flowBeenden}>Flow beenden</button>}
+                </div>
+              </>
+            ) : flow.ziel && (
+              <>
+                <div className="sr-flow-ziel">
+                  <small>Als Nächstes</small>
+                  <strong>{flow.ziel.title || 'Ohne Titel'}</strong>
+                  <span>{flow.ziel.client_id === video.client_id ? (video.clients?.name ?? '') : 'anderer Kunde'}{flow.ziel.vorschau_version ? ` · v${flow.ziel.vorschau_version}` : ''}</span>
+                </div>
+                {flow.sek != null ? (
+                  <>
+                    <div className="sr-flow-balken"><i style={{ animationDuration: '2s' }} /></div>
+                    <div className="sr-flow-knoepfe">
+                      <button className="btn" onClick={hierbleiben}>Hierbleiben</button>
+                      <button className="btn btn-primary" onClick={() => flow.ziel && oeffne(flow.ziel)}>Jetzt weiter</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="sr-flow-knoepfe">
+                    <button className="btn" onClick={() => navigate('/schnitt')}>Zurück zur Liste</button>
+                    <button className="btn btn-primary" onClick={flowWeiter}><Zap size={15} fill="currentColor" />Weiter zum nächsten</button>
+                  </div>
+                )}
+                {flow.sek == null && <p className="sr-flow-tipp">„Weiter“ schaltet den Flow an: danach geht es nach jedem Abschicken oder Freigeben von selbst weiter.</p>}
+              </>
+            )}
+            {!flow.laedt && <button className="sr-flow-zu" onClick={hierbleiben} aria-label="Hierbleiben"><X size={18} /></button>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
