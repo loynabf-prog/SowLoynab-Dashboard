@@ -244,3 +244,10 @@ label .muted {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* iPhone (21.12.2026): Felder unter 16 px lassen iOS beim Antippen reinzoomen – in der
+   installierten App kommt man dann nicht mehr raus (Zoomen ist gesperrt). Darum auf
+   Touch-Geraeten alle Eingabefelder mindestens 16 px. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select { font-size: 16px !important; }
+}

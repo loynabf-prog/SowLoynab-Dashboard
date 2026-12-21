@@ -430,6 +430,16 @@ function flowMerke(id: string) {
   try { sessionStorage.setItem(GESEHEN, JSON.stringify([...flowGesehen().filter((x) => x !== id), id].slice(-200))) } catch { /* egal */ }
 }
 
+/** iPhone: falls iOS beim Tippen reingezoomt hat, Tastatur zu und Zoom zuruecksetzen (21.12.2026). */
+function zoomZurueck() {
+  ;(document.activeElement as HTMLElement | null)?.blur?.()
+  const meta = document.querySelector('meta[name=viewport]')
+  if (!meta) return
+  const alt = meta.getAttribute('content') ?? ''
+  meta.setAttribute('content', alt.replace(/,?\s*maximum-scale=[^,]*/, '') + ', maximum-scale=1.0')
+  requestAnimationFrame(() => meta.setAttribute('content', alt))
+}
+
 /** TikTok-/Insta-Zonen halbtransparent ueber dem Video (wie die App es spaeter ueberdeckt). */
 function Zonen({ name }: { name: string }) {
   const z = SICHERE_ZONEN
@@ -842,6 +852,7 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
     navigate(`/schnitt/${ziel.id}`)
   }
   async function fertigMitVideo(art: 'abgeschickt' | 'freigegeben') {
+    zoomZurueck()
     if (id) flowMerke(id)
     wollteSpielen.current = false
     pause()
