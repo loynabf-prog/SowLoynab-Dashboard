@@ -15,6 +15,7 @@ describe('phaseVon', () => {
     expect(phaseVon(v('a', { produktion_stufe: 'feinschliff' }))).toBe('pruefen')
     expect(phaseVon(v('a', { produktion_stufe: 'fertig' }))).toBe('bereit')
     expect(phaseVon(v('a', { status: 'ready' }))).toBe('bereit')
+    expect(phaseVon(v('a', { status: 'ready', produktion_stufe: 'pruefung' }))).toBe('pruefen')
     expect(phaseVon(v('a', { status: 'planned', produktion_stufe: 'fertig' }))).toBe('geplant')
     expect(phaseVon(v('a', { status: 'posted', produktion_stufe: 'pruefung' }))).toBe('gepostet')
   })

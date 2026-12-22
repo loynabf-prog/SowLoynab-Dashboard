@@ -12,7 +12,7 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-karte h2 svg { width: 1em; height: 1em; }
 .tv-plan { display: flex; flex-direction: column; }
 .tv-plan .st-woche, .tv-plan .wl { display: none; }
-.tv-zahl { margin-left: auto; background: var(--akzent, #ff6a1f); color: #fff; border-radius: 999px; padding: .1em .65em; font-size: .85em; }
+.tv-zahl { margin-left: auto; background: var(--akzent, #3d7a80); color: #fff; border-radius: 999px; padding: .1em .65em; font-size: .85em; }
 .tv-zahl.gruen { background: var(--gruen, #34c759); }
 .tv-zeile { display: flex; align-items: center; gap: .8vw; padding: .9vh 0; border-top: 1px solid #f0f0f2; font-size: 2vh; }
 .tv-zeile:first-of-type { border-top: 0; }
@@ -42,10 +42,10 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-offline { display: inline-flex; align-items: center; gap: .4em; color: var(--rot, #ff3b30); font-weight: 600; }
 .tv-offline svg { width: 1em; height: 1em; }
 .tv-lauf { position: absolute; left: 0; right: 0; bottom: 0; height: .45vh; border-radius: 999px; background: rgba(0,0,0,.07); overflow: hidden; }
-.tv-lauf i { display: block; height: 100%; width: 100%; background: var(--akzent, #ff6a1f); transform-origin: left; animation: tv-lauf linear both; }
+.tv-lauf i { display: block; height: 100%; width: 100%; background: var(--akzent, #3d7a80); transform-origin: left; animation: tv-lauf linear both; }
 @keyframes tv-lauf { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .tv-leer.grau { color: var(--text-dim, #86868b); }
-.tv-zahl { background: var(--akzent, #ff6a1f); }
+.tv-zahl { background: var(--akzent, #3d7a80); }
 .tv-zahl.gruen { background: var(--gruen, #34c759); }
 
 /* Produktion */
@@ -77,11 +77,11 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 /* Woche */
 .tv-woche { display: grid; grid-template-columns: repeat(7, 1fr); gap: .9vw; }
 .tv-tag { display: flex; flex-direction: column; gap: 1vh; padding: 1.6vh .8vw; }
-.tv-tag.heute { box-shadow: inset 0 0 0 .35vh var(--akzent, #ff6a1f); }
+.tv-tag.heute { box-shadow: inset 0 0 0 .35vh var(--akzent, #3d7a80); }
 .tv-tag h2 { justify-content: space-between; align-items: baseline; margin-bottom: .6vh; }
 .tv-tag h2 span { font-size: 2.2vh; color: var(--text-muted, #6e6e73); font-weight: 600; }
 .tv-tag h2 b { font-size: 4vh; letter-spacing: -0.03em; }
-.tv-tag.heute h2 b { color: var(--akzent, #ff6a1f); }
+.tv-tag.heute h2 b { color: var(--akzent, #3d7a80); }
 .tv-frei { margin: 0; color: var(--text-dim, #86868b); font-size: 1.8vh; }
 .tv-termin { border-left: .45vh solid var(--f); background: color-mix(in srgb, var(--f) 10%, #fff); border-radius: 1.1vh; padding: .9vh .6vw; display: flex; flex-direction: column; min-width: 0; }
 .tv-termin.dreh { background: var(--f); color: #fff; }
@@ -91,7 +91,7 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-post .st-logo { width: 3.4vh; height: 3.4vh; flex: none; border-radius: .9vh; }
 .tv-post span { display: flex; flex-direction: column; min-width: 0; }
 .tv-post strong { font-size: 1.65vh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tv-post small { font-size: 1.3vh; color: var(--akzent-tief, #f05a0e); font-weight: 600; }
+.tv-post small { font-size: 1.3vh; color: var(--akzent-tief, #2c6067); font-weight: 600; }
 .tv-post.ok small, .tv-post.raus small { color: var(--gruen, #34c759); }
 .tv-post.raus strong { color: var(--text-muted, #6e6e73); }
 .tv-mehr { margin: auto 0 0; font-size: 1.5vh; color: var(--text-dim, #86868b); font-weight: 600; }
@@ -113,7 +113,7 @@ body.tv-modus { overflow: hidden; cursor: none; background: #f5f5f7; }
 .tv-trichter-zeile { display: grid; grid-template-columns: 9vw 1fr 3vw; align-items: center; gap: .8vw; padding: 1.5vh 0; font-size: 2.1vh; }
 .tv-trichter-zeile div { height: 3.2vh; border-radius: .9vh; background: var(--fill-2, #f0f0f3); overflow: hidden; }
 .tv-trichter-zeile i { display: block; height: 100%; border-radius: .9vh; background: var(--text, #1d1d1f); transition: width .8s; }
-.tv-trichter-zeile.offer i, .tv-trichter-zeile.talking i { background: var(--akzent, #ff6a1f); }
+.tv-trichter-zeile.offer i, .tv-trichter-zeile.talking i { background: var(--akzent, #3d7a80); }
 .tv-trichter-zeile.won i { background: var(--gruen, #34c759); }
 .tv-trichter-zeile b { text-align: right; font-size: 2.6vh; font-variant-numeric: tabular-nums; }
 .tv-trichter .tv-ziel { margin-top: auto; }

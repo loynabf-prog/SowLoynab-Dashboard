@@ -32,7 +32,7 @@
 .kf-zeit { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 34px; }
 .kf-zeit.leise { color: var(--text-dim); text-align: right; }
 .kf-leiste { position: relative; flex: 1; height: 28px; display: flex; align-items: center; }
-.kf-leiste input { width: 100%; max-width: none; min-width: 0; flex: 1; margin: 0; padding: 0; accent-color: #ff7a00; position: relative; z-index: 2; }
+.kf-leiste input { width: 100%; max-width: none; min-width: 0; flex: 1; margin: 0; padding: 0; accent-color: #3d7a80; position: relative; z-index: 2; }
 .kf-marke-punkt { position: absolute; top: 4px; height: 6px; min-width: 6px; border-radius: 3px; background: #ff9500; transform: translateX(-3px); z-index: 1; }
 
 .kf-eingabe { transition: box-shadow .2s, border-color .2s; }
@@ -42,7 +42,7 @@
 .kf-eingabe textarea, .kf-karte textarea { width: 100%; resize: vertical; font-size: 16px; }
 .kf-eingabe-fuss { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
 .kf-mini { border: 1px solid var(--border-strong); background: var(--bg-card); border-radius: 999px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.kf-mini.an { background: #fff1de; border-color: #ff9500; color: #8a4b00; }
+.kf-mini.an { background: #eaf2f2; border-color: #ff9500; color: #8a4b00; }
 .kf-link { background: none; border: 0; color: var(--text-muted); font-size: 13px; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; padding: 4px; }
 
 .kf-zeile { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: var(--hairline); }
@@ -55,13 +55,13 @@
 
 .kf-leiste-unten { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.92); backdrop-filter: blur(14px); border-top: var(--hairline); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 20; }
 .kf-gross { width: 100%; max-width: 532px; justify-content: center; font-size: 16px; padding: 14px; border-radius: 14px; display: inline-flex; gap: 8px; align-items: center; }
-.kf-leiste-unten .btn-primary { background: #ff7a00; border-color: transparent; color: #fff; }
+.kf-leiste-unten .btn-primary { background: #3d7a80; border-color: transparent; color: #fff; }
 .kf-frei { background: #34c759; color: #fff; border-color: transparent; }
 .kf-frei:hover { background: #2fb350; }
 .kf-frei-klein { font-size: 13px; }
 
 .kf-danke p { color: var(--text-muted); line-height: 1.5; }
-.kf-haken { width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center; margin: 6px auto 10px; background: #fff1de; color: #ff7a00; }
+.kf-haken { width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center; margin: 6px auto 10px; background: #eaf2f2; color: #3d7a80; }
 .kf-haken.gruen { background: #e6f8ec; color: #34c759; }
 .kf .dreht, .kf-voll .dreht { animation: kf-dreh 1s linear infinite; }
 @keyframes kf-dreh { to { transform: rotate(360deg); } }

@@ -234,7 +234,7 @@ export default function TerminModal({
             <button
               type="button"
               className={`wer-btn ${wer.length !== 1 ? 'on' : ''}`}
-              style={wer.length !== 1 ? { background: '#ff6a1f', borderColor: '#ff6a1f', color: '#fff' } : undefined}
+              style={wer.length !== 1 ? { background: '#3d7a80', borderColor: '#3d7a80', color: '#fff' } : undefined}
               onClick={() => setWer([])}
             >
               Agentur

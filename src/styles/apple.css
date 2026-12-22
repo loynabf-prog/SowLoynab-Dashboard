@@ -4,12 +4,12 @@
    Regeln (bitte halten, sonst wird es wieder bunt):
    - Nur hell. Kein Dunkelmodus.
    - Hintergrund Systemgrau, Inhalte auf weissen Flaechen ohne Rahmen.
-   - Genau EINE Akzentfarbe: Glut-Orange -- fuer alles, was man antippen kann.
+   - Genau EINE Akzentfarbe: Augengrau -- fuer alles, was man antippen kann.
      Rot/Gelb/Gruen nur als kleiner Status (Punkt oder Text), nie als Flaeche
      oder Seitenstreifen.
    - Keine Emojis in der Oberflaeche. Symbole kommen aus lucide.
-   - Knoepfe: "gefuellt" (Orange) fuer die eine Hauptaktion, "getoent"
-     (helles Orange) fuer Nebenaktionen, "schlicht" (nur Text) fuer den Rest.
+   - Knoepfe: "gefuellt" (Augengrau) fuer die eine Hauptaktion, "getoent"
+     (helles Augengrau) fuer Nebenaktionen, "schlicht" (nur Text) fuer den Rest.
    - Felder: gefuellt grau, ohne Rahmen, wie in iOS.
    ========================================================================== */
 
@@ -31,18 +31,20 @@
   --text-muted: #6e6e73;
   --text-dim:   #86868b;
 
-  --akzent:      #ff6a1f;
-  --akzent-tief: #f05a0e;
-  --akzent-soft: rgba(255, 106, 31, 0.1);
+  /* Augengrau, die Markenfarbe seit 10.12.2026; -hell nur auf Schwarz */
+  --akzent:      #3d7a80;
+  --akzent-tief: #2c6067;
+  --akzent-soft: rgba(61, 122, 128, 0.11);
+  --akzent-hell: #8ec3c3;
   --glut:        var(--akzent);
   --glut-soft:   var(--akzent-soft);
 
   --ink:    var(--akzent);
   --on-ink: #ffffff;
   --brand:       var(--akzent);
-  --brand-light: #ff8a4d;
+  --brand-light: #5f9ba0;
   --brand-deep:  var(--akzent-tief);
-  --brand-glow:  rgba(255, 106, 31, 0.2);
+  --brand-glow:  rgba(61, 122, 128, 0.2);
   --gold:        var(--text-dim);
   --gold-soft:   var(--sep);
 
@@ -355,7 +357,7 @@ label {
 .n-tab.on { color: var(--akzent); }
 .n-neu {
   width: 46px; height: 46px; background: var(--akzent); color: #fff;
-  box-shadow: 0 4px 14px rgba(255, 106, 31, 0.35);
+  box-shadow: 0 4px 14px rgba(61, 122, 128, 0.35);
 }
 .n-neu svg { width: 22px; height: 22px; }
 
@@ -522,11 +524,11 @@ label {
 .h-fokus-grund { margin-left: 0 !important; text-align: left !important; font-size: 15px !important; }
 .n-grund { white-space: normal !important; font-size: 14px; }
 .n-ic.tinte { background: #1d1d1f !important; color: #fff !important; }
-.p-tag.on, .medien-chip.on, .n-chips > button.on { box-shadow: 0 4px 12px rgba(255, 106, 31, 0.3); }
+.p-tag.on, .medien-chip.on, .n-chips > button.on { box-shadow: 0 4px 12px rgba(61, 122, 128, 0.3); }
 
 /* Termin-Fenster: was aus dem Text gelesen wurde */
 .tm-erkannt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--text-muted); }
-.tm-erkannt b { font-weight: 650; color: var(--akzent-tief, #f05a0e); background: var(--akzent-soft, #fff1e8); border-radius: 999px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
+.tm-erkannt b { font-weight: 650; color: var(--akzent-tief, #2c6067); background: var(--akzent-soft, #eaf2f2); border-radius: 999px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
 .tm-erkannt em { font-style: normal; color: var(--text-dim); }
 .tm-doppelt { display: flex; flex-direction: column; gap: 2px; padding: 11px 13px; border-radius: 12px; background: color-mix(in srgb, var(--rot, #ff3b30) 9%, #fff); color: var(--rot, #ff3b30); font-size: 14px; font-weight: 600; }
 .tm-doppelt small { font-weight: 500; color: var(--text-muted); margin-top: 3px; }

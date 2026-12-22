@@ -5,6 +5,9 @@ import { useParams } from 'react-router-dom'
 import Fernseher, { type TvDemo } from '../pages/Fernseher'
 import Produktion from '../pages/Produktion'
 import SchnittRaum from '../pages/SchnittRaum'
+import Overview from '../pages/Overview'
+import { nurDu, type NVideo } from '../lib/nurDu'
+import '../styles/start.css'
 import { baueSchnittDemo } from './schnittDemo'
 import TerminModal from '../components/TerminModal'
 import Tagesplan from '../components/Tagesplan'
@@ -72,8 +75,31 @@ const demo: TvDemo = {
 
 const schnittDemo = baueSchnittDemo()
 
+// Startseite: erfundene Lage, die jede Kartenart einmal zeigt
+const nv = (id: string, k: number, x: Partial<NVideo>): NVideo => ({ id, client_id: K[k].id, title: id, status: 'todo', produktion_stufe: null, scheduled_date: null, scheduled_time: null, ...x })
+const heuteDemo = {
+  nurDu: nurDu({
+    tag, minuten: 9 * 60, jetzt: Date.now(),
+    kunden: K.map((k, i) => ({ id: k.id, name: k.name, logo_url: null, client_type: 'zahlend', ziel: k.soll, gepostet: 3 + i, pausiert: false, metricool: i !== 1, naechster_dreh: null })),
+    videos: [
+      ...[1, 2, 3].map((j) => nv(`Vorschau ${j}`, 0, { produktion_stufe: 'pruefung', vorschau_am: `${datumPlus(tag, -15 + j)}T10:00:00Z` })),
+      nv('Rundgang', 1, { status: 'ready', produktion_stufe: 'fertig' }), nv('Challenge', 1, { status: 'ready', produktion_stufe: 'fertig' }),
+      nv('Eis im Winter', 2, { status: 'planned', scheduled_date: tag }), nv('Kaffee', 2, { status: 'planned', scheduled_date: datumPlus(tag, 12) }),
+      nv('Dönerteller', 3, { status: 'planned', scheduled_date: datumPlus(tag, -2) }), nv('Lahmacun aus dem Steinofen', 3, { status: 'planned', scheduled_date: datumPlus(tag, -3) }), nv('Falafel', 3, { produktion_stufe: 'fertig', status: 'planned', scheduled_date: datumPlus(tag, 9) }),
+    ],
+    uploads: [{ client_id: 'k3', video_id: 'Eis im Winter', datum: tag, uhrzeit: '16:00:00', status: 'geplant' }, { client_id: 'k3', video_id: 'Kaffee', datum: datumPlus(tag, 12), uhrzeit: null, status: 'geplant' }, { client_id: 'k4', video_id: 'Falafel', datum: datumPlus(tag, 9), uhrzeit: null, status: 'geplant' }],
+    auftraege: [{ id: 'x', video_id: 'Falafel', client_id: 'k4', art: 'final', status: 'uebergeben', chat_status: 'fehler', created_at: `${datumPlus(tag, -5)}T10:00:00Z` }],
+    rechnungen: [{ id: 'r1', name: 'Studio Muster', betrag: 1200, due_date: datumPlus(tag, -4) }],
+    leads: leads.map((l) => ({ ...l })),
+    jobs: [{ job: 'metricool-sync', last_ok: new Date().toISOString(), last_error: null }, { job: 'refresh-stats', last_ok: new Date().toISOString(), last_error: 'Apify 403: Monthly usage hard limit exceeded' }],
+  }),
+  termine: termine as CalEventRow[], personen: ['f', 'l'],
+  spuren: [{ key: 'f', name: 'Fassie', farbe: '#1d1d1f' }, { key: 'l', name: 'Lion', farbe: '#1d1d1f' }, { key: 'agentur', name: 'Agentur', farbe: '#1d1d1f' }],
+}
+
 export default function Vorschau() {
   const { was } = useParams()
+  if (was === 'heute') return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}><Overview demo={heuteDemo} /></div></div>
   if (was === 'schnitt') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittRaum daten={schnittDemo} demoId="demo" /></div>
   if (was === 'tv') return <Fernseher demo={demo} />
   if (was === 'kalender') {

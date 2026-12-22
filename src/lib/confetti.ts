@@ -1,7 +1,7 @@
 // Kleiner, eigener Konfetti-Effekt (kein externes Paket).
 // Aufruf: celebrate()  — feuert einen kurzen, edlen Konfetti-Regen in Markenfarben.
 
-const COLORS = ['#e0521a', '#ff8a50', '#c69749', '#ffd8a8', '#ffffff']
+const COLORS = ['#3d7a80', '#8ec3c3', '#10181a', '#d7e7e7', '#ffffff']
 
 export function celebrate(originX?: number, originY?: number) {
   if (typeof document === 'undefined') return

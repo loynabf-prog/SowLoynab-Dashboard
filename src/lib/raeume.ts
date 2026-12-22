@@ -41,13 +41,13 @@ export const RAEUME: Raum[] = [
       { to: '/leads', label: 'Pipeline' },
     ], auch: ['/client/', '/brand', '/termine'] },
   { key: 'werkstatt', label: 'Videos', icon: Clapperboard,
-    // 06.12.2026: Produktion zuerst -- Drehtage, Skripte und jede Stufe auf einen Blick.
+    // 22.12.2026: Schnitt zuerst -- dort passiert ueber 90 % der Arbeit. Die alte
+    // Seite "Videos" (/ofen) liegt im Archiv unter "Mehr"; die Stufen zeigt Produktion.
     reiter: [
-      { to: '/produktion', label: 'Produktion' },
       { to: '/schnitt', label: 'Schnitt' },
-      { to: '/ofen', label: 'Videos' },
+      { to: '/produktion', label: 'Produktion' },
       { to: '/lexikon', label: 'Ideen' },
-    ], auch: ['/videos', '/inspirationen', '/medien', '/werkstatt'] },
+    ], auch: ['/ofen', '/videos', '/inspirationen', '/medien', '/werkstatt'] },
   { key: 'zahlen', label: 'Zahlen', icon: BarChart3,
     reiter: [
       { to: '/umsatz', label: 'Umsatz' },

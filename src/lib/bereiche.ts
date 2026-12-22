@@ -40,7 +40,7 @@ export interface Bereich {
 }
 
 /** Was in den vier Raeumen (lib/raeume.ts) als Reiter steht -- "Mehr" zeigt es nicht nochmal. */
-export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/produktion', '/upload', '/schnitt', '/ofen', '/werkstatt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
+export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/produktion', '/upload', '/schnitt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
 
 export const BEREICHE: Bereich[] = [
   { key: 'alltag', label: 'Alltag', zweck: 'Was heute und diese Woche dran ist',
@@ -59,8 +59,8 @@ export const BEREICHE: Bereich[] = [
     seiten: [
       { to: '/produktion', label: 'Produktion', was: 'Drehtage, Skripte und jedes Video in seiner Stufe – von der Idee bis gepostet', suche: ['produktion', 'pipeline', 'drehtag', 'dreh', 'skript', 'stufe', 'board', 'engpass'] },
       { to: '/schnitt', label: 'Schnitt', was: 'Alle offenen Videos nach Kunde und Deadline – Vorschau ansehen, sekundengenau korrigieren, freigeben', suche: ['schnitt', 'korrektur', 'vorschau', 'freigabe', 'player', 'anmerkung', 'deadline'] },
-      { to: '/werkstatt', label: 'Werkstatt', was: 'Videos aussuchen und im Chat mit Claude schneiden', suche: ['schneiden', 'schnitt', 'werkstatt', 'chat', 'produktion'] },
-      { to: '/ofen', label: 'Videos', was: 'Fertige Videos übernehmen, bearbeiten, bereit zum Posten, gepostet', suche: ['ofen', 'schnittofen', 'pizza', 'warteschlange', 'schnitt', 'produktion', 'vorschau', 'freigabe', 'medien'] },
+      { to: '/werkstatt', label: 'Werkstatt', was: 'Videos aussuchen und im Chat mit Claude schneiden', suche: ['schneiden', 'schnitt', 'werkstatt', 'chat', 'produktion'], archiv: true },
+      { to: '/ofen', label: 'Videos', was: 'Fertige Videos übernehmen, bearbeiten, bereit zum Posten, gepostet', suche: ['ofen', 'schnittofen', 'pizza', 'warteschlange', 'schnitt', 'produktion', 'vorschau', 'freigabe', 'medien'], archiv: true },
       { to: '/lexikon', label: 'Lexikon', was: 'Formate und Videoideen je Branche — für jeden Kunden etwas aussuchen', suche: ['lexikon', 'formate', 'ideen', 'branche', 'fahrschule'] },
       { to: '/medien', label: 'Medien', was: 'Rohmaterial und Exporte aus der Dropbox durchsehen', suche: ['dropbox', 'dateien', 'rohmaterial', 'clips'], archiv: true },
       { to: '/inspirationen', label: 'Inspirationen', was: 'Gespeicherte Videos anderer als Vorlage für eigene Ideen', suche: ['ideen', 'referenz', 'vorlage'], archiv: true },

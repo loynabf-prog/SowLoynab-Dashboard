@@ -1,55 +1,50 @@
-// Heute -- die Startseite. Nur drei Fragen, sonst nichts:
-//   1. Ist heute was zu posten (fuer unsere KPI-Kunden)?
-//   2. Haben wir heute einen Termin?
-//   3. Ist heute eine Aufgabe faellig?
-// Wenn ja: steht da, mit einem Knopf. Wenn nein: "Nichts". Fertig.
+// Heute -- die Startseite (neu am 22.12.2026).
+//   1. Was braucht dich?   lib/nurDu.ts + components/NurDu.tsx, das Wichtigste gross
+//   2. Der Tag             Tagesplan und faellige Aufgaben
+//   3. Was laeuft von selbst -- und was still ausgefallen ist
 //
-// Fassie (01.11.2026): "Das CRM ist viel zu sehr ausgebaut ... auf der
-// Startseite soll wirklich unsere wichtigste Sache zu sehen sein."
-//
-// KPI-Kunden = Kunden mit Monatsziel (pilot_kunden.ziel > 0), nicht pausiert.
-// Verpasste Posts dieser Kunden (Termin war vor heute) stehen mit drin --
-// die sind ja auch heute zu posten.
+// Fassie (22.12.2026): "Dass ich wirklich nur noch die Sachen machen muss, die
+// ich selber machen muss. Alles andere hat einen festen Ablauf."
+// Verpasste Posts, Freigaben, Rechnungen, Leads: alles Karten aus nurDu.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Send, CheckCircle2, Check } from 'lucide-react'
+import { CheckCircle2, Check } from 'lucide-react'
 import Tagesplan from '../components/Tagesplan'
-import BrauchtDich from '../components/BrauchtDich'
+import { LaeuftVonSelbst, NurDuListe } from '../components/NurDu'
+import { ladeNurDu, type NurDu } from '../lib/nurDu'
 import { AGENTUR, liegtAn, plus, type Spur } from '../lib/kalender'
 import { wochenStart } from '../components/WochenLeiste'
 import type { CalEventRow } from '../lib/types'
 import '../styles/kalender.css'
 import type { LucideIcon } from 'lucide-react'
-import LogoFrame from '../components/LogoFrame'
 import { supabase } from '../lib/supabase'
 import { useGemerkt, istGemerkt } from '../lib/merken'
 import { useToast } from '../context/ToastContext'
 import { useTeam } from '../context/TeamContext'
-import { celebrate } from '../lib/confetti'
-import { alsGepostet } from '../lib/videoAktionen'
 import { heute as heuteIso } from '../lib/datum'
 import { tagesplanTag, jetztMinuten } from '../lib/tagesplanTag'
 import '../styles/start.css'
 
-interface Post { id: string; title: string | null; scheduled_date: string; scheduled_time: string | null; client_id: string; kunde: string; logo: string | null }
 type Termin = CalEventRow
 interface Aufgabe { id: string; title: string; due_date: string; due_time: string | null; kunde: string | null }
 
-
-
 const kurz = (t: string | null | undefined): string | null => (t ? t.slice(0, 5) : null)
 
-export default function Overview() {
+/** Beispieldaten fuer /vorschau/heute (nur beim Entwickeln) */
+export interface HeuteDemo { nurDu: NurDu; termine: CalEventRow[]; personen: string[]; spuren: Spur[] }
+
+export default function Overview({ demo }: { demo?: HeuteDemo } = {}) {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { members } = useTeam()
-  const personen = useMemo(() => members.map((m) => m.id), [members])
-  const spuren: Spur[] = useMemo(() => [...members.map((m) => ({ key: m.id, name: (m.name ?? '').split(' ')[0], farbe: '#1d1d1f' })), { key: AGENTUR, name: 'Agentur', farbe: '#1d1d1f' }], [members])
-  const [posts, setPosts] = useGemerkt<Post[]>('start.posts', [])
-  const [termine, setTermine] = useGemerkt<Termin[]>('start.termine', [])
+  const personen = useMemo(() => demo?.personen ?? members.map((m) => m.id), [members, demo])
+  const spuren: Spur[] = useMemo(() => demo?.spuren ?? [...members.map((m) => ({ key: m.id, name: (m.name ?? '').split(' ')[0], farbe: '#1d1d1f' })), { key: AGENTUR, name: 'Agentur', farbe: '#1d1d1f' }], [members, demo])
+  const [nurDu, setNurDu] = useGemerkt<NurDu | null>('start.nurdu', demo?.nurDu ?? null)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [termine, setTermine] = useGemerkt<Termin[]>('start.termine', demo?.termine ?? [])
   const [aufgaben, setAufgaben] = useGemerkt<Aufgabe[]>('start.aufgaben', [])
-  const [laedt, setLaedt] = useState(() => !istGemerkt('start.posts'))
+  const [laedt, setLaedt] = useState(() => !demo && !istGemerkt('start.nurdu'))
   const tag = heuteIso()
   // Tagesplan: andere Tage antippen wie im iPhone-Kalender (Fassie, 02.11.2026)
   const [planTag, setPlanTagRoh] = useState(tag)
@@ -60,45 +55,34 @@ export default function Overview() {
   const [wocheTermine, setWocheTermine] = useState<Termin[]>([])
   const wo = wochenStart(planTag)
   const ladenWoche = useCallback(async () => {
+    if (demo) { setWocheTermine(demo.termine); return }
     const bis = plus(wo, 6)
     const { data } = await supabase.from('events')
       .select('id, title, kind, kategorie, client_id, clients(name, brand_color), starts_on, ends_on, starts_at, ends_at, member_ids, notes, deleted_at')
       .is('deleted_at', null).lte('starts_on', bis).or(`ends_on.gte.${wo},and(ends_on.is.null,starts_on.gte.${wo})`)
       .order('starts_at', { nullsFirst: true })
     setWocheTermine((data ?? []) as unknown as Termin[])
-  }, [wo])
+  }, [wo, demo])
   useEffect(() => { ladenWoche() }, [ladenWoche])
 
   const laden = useCallback(async () => {
-    const [k, v, e, a] = await Promise.all([
-      supabase.from('pilot_kunden').select('client_id, ziel, pausiert_seit'),
-      supabase.from('videos')
-        .select('id, title, scheduled_date, scheduled_time, client_id, clients(name, logo_url)')
-        .is('deleted_at', null).neq('status', 'posted')
-        .not('scheduled_date', 'is', null).lte('scheduled_date', tag)
-        .order('scheduled_date').order('scheduled_time', { nullsFirst: false }),
+    if (demo) return
+    type MitKunde = { clients?: { name?: string } | null }
+    await Promise.all([
+      ladeNurDu().then((n) => { setNurDu(n); setFehler(null) }).catch((e: Error) => setFehler(e.message ?? 'Keine Verbindung')),
       supabase.from('events')
         .select('id, title, kind, kategorie, client_id, clients(name, brand_color), starts_on, ends_on, starts_at, ends_at, member_ids, notes, deleted_at')
         .is('deleted_at', null).lte('starts_on', tag).or(`ends_on.gte.${tag},and(ends_on.is.null,starts_on.eq.${tag})`)
-        .order('starts_at', { nullsFirst: true }),
+        .order('starts_at', { nullsFirst: true })
+        .then(({ data }) => { if (data) setTermine((data as unknown as CalEventRow[]).filter((x) => liegtAn(x, tag))) }),
       supabase.from('tasks')
         .select('id, title, due_date, due_time, clients(name)')
         .eq('done', false).is('deleted_at', null)
-        .not('due_date', 'is', null).lte('due_date', tag).order('due_date'),
+        .not('due_date', 'is', null).lte('due_date', tag).order('due_date')
+        .then(({ data }) => { if (data) setAufgaben((data as unknown as (Omit<Aufgabe, 'kunde'> & MitKunde)[]).map((x) => ({ id: x.id, title: x.title, due_date: x.due_date, due_time: x.due_time, kunde: x.clients?.name ?? null }))) }),
     ])
-    const kpi = new Set(((k.data ?? []) as { client_id: string; ziel: number | null; pausiert_seit: string | null }[])
-      .filter((x) => (x.ziel ?? 0) > 0 && !x.pausiert_seit).map((x) => x.client_id))
-    type MitKunde = { clients?: { name?: string; logo_url?: string | null } | null }
-    setPosts(((v.data ?? []) as unknown as (Omit<Post, 'kunde' | 'logo'> & MitKunde)[])
-      .filter((x) => kpi.has(x.client_id))
-      .map((x) => ({ id: x.id, title: x.title, scheduled_date: x.scheduled_date, scheduled_time: x.scheduled_time, client_id: x.client_id, kunde: x.clients?.name ?? '', logo: x.clients?.logo_url ?? null }))
-      // Verpasste zuerst, dann nach Uhrzeit
-      .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date) || (a.scheduled_time ?? '99').localeCompare(b.scheduled_time ?? '99')))
-    setTermine(((e.data ?? []) as unknown as CalEventRow[]).filter((x) => liegtAn(x, tag)))
-    setAufgaben(((a.data ?? []) as unknown as (Omit<Aufgabe, 'kunde'> & MitKunde)[])
-      .map((x) => ({ id: x.id, title: x.title, due_date: x.due_date, due_time: x.due_time, kunde: x.clients?.name ?? null })))
     setLaedt(false)
-  }, [tag])
+  }, [tag, demo])
 
   useEffect(() => { laden() }, [laden])
   useEffect(() => {
@@ -113,14 +97,6 @@ export default function Overview() {
     return () => window.removeEventListener('daten-geaendert', neu)
   }, [laden, ladenWoche])
 
-  async function gepostet(p: Post) {
-    setPosts((l) => l.filter((x) => x.id !== p.id))
-    celebrate()
-    const fehler = await alsGepostet({ id: p.id })
-    if (fehler) { toast('Konnte nicht speichern: ' + fehler); laden(); return }
-    toast('Gepostet')
-  }
-
   async function erledigt(a: Aufgabe) {
     setAufgaben((l) => l.filter((x) => x.id !== a.id))
     const { error } = await supabase.from('tasks').update({ done: true }).eq('id', a.id)
@@ -128,51 +104,27 @@ export default function Overview() {
     toast('Erledigt')
   }
 
+  if (laedt) return <div className="st"><div className="st-satz leise">Lade …</div></div>
 
   return (
-    <div className="st">
-      {/* Datum und Gruss raus (Fassie, 02.11.2026) -- der Tag steht in der Wochenleiste. */}
+    <div className="st zwei">
+      <div>
+        {/* Bei einer Stoerung nie "Alles laeuft" behaupten */}
+        {fehler && <div className="error-box" style={{ marginBottom: 12 }}>Konnte nicht neu laden: {fehler}</div>}
+        {nurDu && <NurDuListe schritte={nurDu.schritte} onNeu={laden} />}
+      </div>
 
-      {laedt ? <div className="st-satz leise">Lade …</div> : (
-        <>
+      <div className="st-rechts">
+        <section className="st-block da st-tag">
+          <Tagesplan
+            kompakt tag={planTag} heute={tag} personen={personen} spuren={spuren} sichtbar={[...personen, AGENTUR]}
+            termine={planTag === tag && wocheTermine.length === 0 ? termine : wocheTermine.filter((x) => liegtAn(x, planTag))}
+            onTag={setPlanTag} hatTermin={(t) => wocheTermine.some((x) => liegtAn(x, t))}
+            onTermin={() => navigate(`/kalender?tag=${planTag}`)} onNeu={() => navigate(`/kalender?tag=${planTag}`)}
+          />
+        </section>
 
-          {/* Posten ohne Ueberschrift (Fassie, 02.11.2026): die Reihe erklaert
-              sich selbst, spart zwei Zeilen fuer den Tagesplan. */}
-          {posts.length === 0 ? (
-            <div className="st-leise-zeile"><Send strokeWidth={2.2} /> Heute nichts zu posten <Check strokeWidth={2.6} /></div>
-          ) : (
-          <section className="st-block da st-posten">
-          <div className={`st-liste quer ${posts.length === 1 ? 'einzeln' : ''}`}>
-            {posts.map((p) => {
-              const verpasst = p.scheduled_date < tag
-              return (
-                <div className="st-zeile" key={p.id}>
-                  <button className="st-klick" onClick={() => navigate(`/client/${p.client_id}?video=${p.id}&open=1`)}>
-                    <LogoFrame name={p.kunde} logoUrl={p.logo} className="st-logo" />
-                    <span className="st-text">
-                      <strong>{p.title || 'Video'}</strong>
-                      <small>{verpasst ? <b className="rot">verpasst</b> : kurz(p.scheduled_time) && <b>{kurz(p.scheduled_time)}</b>}{(verpasst || kurz(p.scheduled_time)) ? ' · ' : ''}{p.kunde}</small>
-                    </span>
-                  </button>
-                  <button className="st-tun" onClick={() => gepostet(p)}><Check strokeWidth={2.6} /> Gepostet</button>
-                </div>
-              )
-            })}
-          </div>
-          </section>
-          )}
-
-          <section className="st-block da st-tag">
-            <Tagesplan
-              kompakt tag={planTag} heute={tag} personen={personen} spuren={spuren} sichtbar={[...personen, AGENTUR]}
-              termine={planTag === tag && wocheTermine.length === 0 ? termine : wocheTermine.filter((x) => liegtAn(x, planTag))}
-              onTag={setPlanTag} hatTermin={(t) => wocheTermine.some((x) => liegtAn(x, t))}
-              onTermin={() => navigate(`/kalender?tag=${planTag}`)} onNeu={() => navigate(`/kalender?tag=${planTag}`)}
-            />
-          </section>
-
-          <BrauchtDich />
-
+        {aufgaben.length > 0 && (
           <Block icon={CheckCircle2} titel="Aufgaben" leer="Keine">
             {aufgaben.map((a) => (
               <div className="st-zeile" key={a.id}>
@@ -187,8 +139,12 @@ export default function Overview() {
               </div>
             ))}
           </Block>
-        </>
-      )}
+        )}
+
+      </div>
+
+      {/* Am Handy ganz unten, am Mac links unter der Liste (nurdu.css) */}
+      {nurDu && <LaeuftVonSelbst laeuft={nurDu.laeuft} />}
     </div>
   )
 }

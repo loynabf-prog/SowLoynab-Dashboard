@@ -15,7 +15,7 @@
 .up-tag.rot { background: #fde4e4; }
 .up-tag.gelb { background: #fdf3d7; }
 .up-tag.aussen { opacity: .3; }
-.up-tag.heute .up-zahl { color: #ff7a1a; }
+.up-tag.heute .up-zahl { color: var(--akzent); }
 .up-tag.gewaehlt { outline: 2px solid #1d1d1f; outline-offset: -2px; }
 .up-zahl { font-size: 15px; font-weight: 700; }
 .up-tag.gruen .up-zahl { color: #1f7a4d; }

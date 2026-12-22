@@ -128,7 +128,7 @@ export default function Produktion({ demo }: { demo?: Pipeline } = {}) {
 export function DrehKarte({ d }: { d: Drehtag }) {
   const t = d.termin
   return (
-    <div className={`pr-dreh ${d.istDreh ? 'dreh' : ''}`} style={{ ['--f' as string]: t.clients?.brand_color ?? '#ff6a1f' }}>
+    <div className={`pr-dreh ${d.istDreh ? 'dreh' : ''}`} style={{ ['--f' as string]: t.clients?.brand_color ?? '#3d7a80' }}>
       <div className="pr-dreh-tag"><strong>{tagKurz(t.starts_on)}</strong><span>{t.starts_at ? t.starts_at.slice(0, 5) : 'ganztags'} · {inTagenText(d.inTagen)}</span></div>
       <div className="pr-dreh-wer">
         {t.clients && <LogoFrame name={t.clients.name} logoUrl={t.clients.logo_url ?? null} className="pr-logo" />}

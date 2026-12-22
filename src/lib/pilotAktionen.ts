@@ -57,10 +57,10 @@ export function besteUhrzeit(videos: { views: number | null; posted_at: string |
 
 export interface EinplanErgebnis { anzahl: number; tage: string[]; zeit: string; fehler: string | null }
 
-/** Fertige Videos eines Kunden ohne Posting-Tag einplanen. */
-export async function einplanen(clientId: string): Promise<EinplanErgebnis> {
+/** Fertige Videos eines Kunden ohne Posting-Tag einplanen. nurIds: genau diese, sonst alle passenden. */
+export async function einplanen(clientId: string, nurIds?: string[]): Promise<EinplanErgebnis> {
   const heute = heuteIso()
-  const [{ data: offen, error }, { data: belegte }, { data: gepostet }] = await Promise.all([
+  const [{ data: offen, error }, { data: belegte }, { data: gepostet }, { data: auftraege, error: aFehler }] = await Promise.all([
     supabase.from('videos').select('id, title, status, scheduled_date, produktion_stufe')
       .eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted')
       .or(`status.in.(ready,planned),produktion_stufe.eq.fertig`),
@@ -68,10 +68,19 @@ export async function einplanen(clientId: string): Promise<EinplanErgebnis> {
       .gte('scheduled_date', heute),
     supabase.from('videos').select('views, posted_at').eq('client_id', clientId).eq('status', 'posted').is('deleted_at', null)
       .not('views', 'is', null).order('views', { ascending: false }).limit(10),
+    supabase.from('video_aenderungen').select('video_id').eq('client_id', clientId).is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
   ])
+  if (aFehler) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: aFehler.message }
   if (error) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: error.message }
-  const videos = ((offen ?? []) as { id: string; scheduled_date: string | null }[])
-    .filter((v) => !v.scheduled_date || v.scheduled_date < heute)
+  // Nur Freigegebenes: was noch auf die Pruefung wartet, bekommt keinen Termin.
+  // Eingeplantes in der Vergangenheit ist vermutlich raus -- das fragt "Nur du" nach.
+  const videos = ((offen ?? []) as { id: string; status: string; scheduled_date: string | null; produktion_stufe: string | null }[])
+    .filter((v) => !['pruefung', 'feinschliff'].includes(v.produktion_stufe ?? ''))
+    // Schnitt oder Final laeuft noch -> erst wenn es wirklich da ist
+    .filter((v) => !(auftraege ?? []).some((a) => a.video_id === v.id))
+    .filter((v) => !nurIds || nurIds.includes(v.id))
+    // Steht schon ein kuenftiger Tag dran, bleibt er; "planned" ist bereits eingeplant
+    .filter((v) => !v.scheduled_date || v.status !== 'planned')
   if (videos.length === 0) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: null }
 
   // Fenster: bis Monatsende, mindestens eine Woche -- damit das Monatsziel
@@ -80,12 +89,15 @@ export async function einplanen(clientId: string): Promise<EinplanErgebnis> {
   const restTage = tage - Number(heute.slice(8, 10))
   const fenster = Math.max(7, restTage)
   const belegt = ((belegte ?? []) as { scheduled_date: string | null }[]).map((x) => x.scheduled_date!).filter(Boolean)
-  const termine = verteileTage(datumPlus(heute, 1), videos.length, belegt, fenster)
+  const ohneTag = videos.filter((v) => !v.scheduled_date || v.scheduled_date < heute)
+  const neueTage = verteileTage(datumPlus(heute, 1), ohneTag.length, belegt, fenster)
+  const termine = videos.map((v) => { const i = ohneTag.indexOf(v); return i < 0 ? v.scheduled_date! : neueTage[i] })
   const zeit = besteUhrzeit((gepostet ?? []) as { views: number | null; posted_at: string | null }[])
 
   for (let i = 0; i < videos.length; i++) {
     const { error: e } = await supabase.from('videos').update({
-      scheduled_date: termine[i], scheduled_time: zeit, status: 'planned',
+      scheduled_date: termine[i], status: 'planned',
+      ...(ohneTag.includes(videos[i]) ? { scheduled_time: zeit } : {}),
       prep_shot: true, prep_edited: true, prep_scheduled: true,
     }).eq('id', videos[i].id)
     if (e) return { anzahl: i, tage: termine.slice(0, i), zeit, fehler: e.message }

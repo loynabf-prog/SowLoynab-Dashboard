@@ -33,7 +33,7 @@
 .kal-tage-kopf { position: sticky; top: 0; z-index: 2; background: var(--bg-card); border-bottom: 1px solid var(--sep); }
 .kal-tage-kopf span { padding: 10px 6px; font-size: 13px; font-weight: 700; text-align: center; }
 .kal-tag + .kal-tag { border-top: 1px solid var(--sep); }
-.kal-tag.heute { background: rgba(255, 106, 31, .04); }
+.kal-tag.heute { background: rgba(61, 122, 128, .04); }
 .kal-tag-datum { display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 1px; }
 .kal-tag-datum strong { font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .kal .kal-tag-datum span { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text); }

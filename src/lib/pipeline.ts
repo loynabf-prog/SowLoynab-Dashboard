@@ -86,8 +86,9 @@ export function phaseVon(v: PVideo, auftrag?: AuftragStand): Phase {
   if (v.status === 'posted') return 'gepostet'
   if (auftrag === 'laeuft' || auftrag === 'offen') return 'schnitt'
   if (v.status === 'planned') return 'geplant'
-  if (v.produktion_stufe === 'fertig' || v.status === 'ready') return 'bereit'
+  // Pruefen vor Bereit: status 'ready' heisst nur "geschnitten" -- freigegeben ist erst 'fertig' (22.12.2026)
   if (v.produktion_stufe === 'pruefung' || v.produktion_stufe === 'feinschliff') return 'pruefen'
+  if (v.produktion_stufe === 'fertig' || v.status === 'ready') return 'bereit'
   if (v.produktion_stufe === 'roh') return 'schnitt'
   if (v.prep_shot) return 'gedreht'
   if (hatSkript(v)) return 'skript'
