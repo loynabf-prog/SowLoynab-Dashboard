@@ -35,8 +35,8 @@ export function farbeVon(t: Parameters<typeof kategorieVon>[0]): string {
 // Fassie (02.11.2026): Kundentermin = Farbe des Kunden (clients.brand_color,
 // z. B. Hajo orange, Schleckofatz pink, Kraftfeld silber). Sport, Uni und
 // Ehrenamt behalten ihre Kategoriefarbe. Alles andere nach wessen Termin:
-// Fassie privat = schwarz, Lion = Navy, beide (Agentur) = dunkles Orange.
-export const AGENTUR_FARBE = '#b5400c'
+// Fassie privat = schwarz, Lion = Navy, beide (Agentur) = Augengrau (seit 22.12.2026, vorher Orange).
+export const AGENTUR_FARBE = '#2c6067'
 const PERSON_FARBE: Record<string, string> = { fassie: '#1d1d1f', lion: '#1b2a4e' }
 const EIGENE_KATEGORIEN: Kategorie[] = ['sport', 'uni', 'ehrenamt']
 

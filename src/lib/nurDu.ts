@@ -15,6 +15,8 @@ import { supabase } from './supabase'
 import { alsDatum, datumPlus, heute } from './datum'
 import { phaseVon, type PVideo } from './pipeline'
 import { rangVon } from './kundenart'
+import { ERSTKONTAKT, stapel } from './leadAblauf'
+import type { LeadStage } from './types'
 
 export interface NKunde {
   id: string
@@ -44,7 +46,7 @@ export interface NVideo {
 export interface NUpload { client_id: string; video_id: string | null; datum: string; uhrzeit: string | null; status: string; titel?: string | null }
 export interface NAuftrag { id: string; video_id: string; client_id: string; art: string | null; status: string; chat_status: string | null; created_at: string }
 export interface NRechnung { id: string; name: string; betrag: number; due_date: string }
-export interface NLead { id: string; name: string; stage: string; next_followup: string | null }
+export interface NLead { id: string; name: string; stage: LeadStage; next_followup: string | null; phone?: string | null; notes?: string | null }
 export interface NJob { job: string; last_ok: string | null; last_error: string | null }
 
 export interface NurDuEingang {
@@ -59,6 +61,8 @@ export interface NurDuEingang {
   auftraege: NAuftrag[]
   rechnungen: NRechnung[]
   leads: NLead[]
+  /** So viele neue Leads wurden heute schon kontaktiert */
+  leadsNeuHeute?: number
   jobs: NJob[]
 }
 
@@ -161,7 +165,7 @@ export function nurDu(e: NurDuEingang): NurDu {
     const nurCrm = k.metricool ? offen.filter((v) => v.scheduled_date! > tag && v.scheduled_date! <= datumPlus(tag, 3) && !uploadVon.has(v.id)) : []
     if (nurCrm.length) {
       setze({ art: 'metricool', prio: 95, titel: `${mal(nurCrm.length, 'Post fehlt', 'Posts fehlen')} in Metricool`,
-        satz: `Im CRM ${wannText(nurCrm[0].scheduled_date!, nurCrm[0].scheduled_time, tag)} geplant, würde aber nicht rausgehen.`, aktion: 'Ansehen', ziel: '/upload', videoIds: nurCrm.map((v) => v.id) })
+        satz: `Im CRM ${wannText(nurCrm[0].scheduled_date!, nurCrm[0].scheduled_time, tag)} geplant, würde aber nicht rausgehen.`, aktion: 'Ansehen', ziel: '/plan', videoIds: nurCrm.map((v) => v.id) })
     }
 
     // --- 2. Der eine naechste Schritt -------------------------------------
@@ -183,7 +187,7 @@ export function nurDu(e: NurDuEingang): NurDu {
       setze({ art: 'einplanen', prio: dringend, titel: `${mal(bereit.length, 'fertiges Video', 'fertige Videos')} einplanen`,
         satz: `${lage}${k.metricool ? '' : ' · ohne Metricool-Konto'}`, aktion: 'Tage verteilen', ziel: `/client/${k.id}`, videoIds: bereit.map((v) => v.id) })
     } else if (k.ziel > 0 && !material.length && !k.naechster_dreh && (!reicht || reicht < datumPlus(tag, VORLAUF_TAGE))) {
-      setze({ art: 'drehen', prio: dringend - 5, titel: 'Drehtag ansetzen', satz: `${lage} · kein Material da${k.gepostet < k.ziel ? ` · ${k.gepostet} von ${k.ziel} gepostet` : ''}`, aktion: 'Kalender', ziel: '/kalender', videoIds: [] })
+      setze({ art: 'drehen', prio: dringend - 5, titel: 'Drehtag ansetzen', satz: `${lage} · kein Material da${k.gepostet < k.ziel ? ` · ${k.gepostet} von ${k.ziel} gepostet` : ''}`, aktion: 'Drehtag setzen', ziel: '/produktion?drehtage=1', videoIds: [] })
     }
   }
 
@@ -202,13 +206,13 @@ export function nurDu(e: NurDuEingang): NurDu {
     schritte.push({ key: 'rechnung', art: 'rechnung', prio: 65, kunde: null, videos: [], anzahl: mahnen.length, videoIds: [],
       titel: `${mal(mahnen.length, 'Rechnung', 'Rechnungen')} überfällig`, satz: `${euro(mahnen.reduce((s, r) => s + r.betrag, 0))} · ${mahnen.slice(0, 2).map((r) => r.name).join(', ')}`, aktion: 'Ansehen', ziel: '/rechnungen' })
   }
-  const dran = e.leads.filter((l) => l.next_followup && l.next_followup <= tag)
-  const neu = e.leads.filter((l) => l.stage === 'new' && !l.next_followup)
-  if (dran.length || neu.length) {
-    const alle = [...dran, ...neu]
-    schritte.push({ key: 'leads', art: 'leads', prio: dran.length ? 35 : 20, kunde: null, videos: [], anzahl: alle.length, videoIds: [],
-      titel: dran.length ? `${mal(dran.length, 'Lead ist', 'Leads sind')} dran` : `${mal(neu.length, 'neuer Lead', 'neue Leads')} ohne nächsten Schritt`,
-      satz: alle.slice(0, 3).map((l) => l.name).join(', ') + (alle.length > 3 ? ' …' : ''), aktion: 'Ansehen', ziel: '/leads' })
+  // Derselbe Stapel wie auf der Seite Leads: Laufendes zuerst, dazu hoechstens drei neue am Tag
+  const dran = stapel(e.leads, tag, e.leadsNeuHeute ?? 0).dran
+  if (dran.length) {
+    const warm = dran.some((l) => l.stage !== 'new')
+    schritte.push({ key: 'leads', art: 'leads', prio: warm ? 35 : 20, kunde: null, videos: [], anzahl: dran.length, videoIds: [],
+      titel: `${mal(dran.length, 'Lead ist', 'Leads sind')} dran`,
+      satz: dran.slice(0, 3).map((l) => l.name).join(', ') + (dran.length > 3 ? ' …' : ''), aktion: 'Durchgehen', ziel: '/leads' })
   }
   schritte.sort((a, b) => b.prio - a.prio || b.anzahl - a.anzahl || (a.kunde?.name ?? '').localeCompare(b.kunde?.name ?? ''))
 
@@ -234,18 +238,19 @@ export function nurDu(e: NurDuEingang): NurDu {
 /** Alles laden und rechnen. */
 export async function ladeNurDu(): Promise<NurDu> {
   const tag = heute()
-  const [pk, cl, vi, up, au, re, le, jo] = await Promise.all([
+  const [pk, cl, vi, up, au, re, le, jo, ek] = await Promise.all([
     supabase.from('pilot_kunden').select('client_id, name, logo_url, client_type, ziel, gepostet, pausiert_seit, naechster_drehtag'),
     supabase.from('clients').select('id, name, metricool_brand_id'),
     supabase.from('videos').select('id, client_id, title, status, produktion_stufe, scheduled_date, scheduled_time, vorschau_am, prep_shot, script, caption').is('deleted_at', null).neq('status', 'posted').limit(1500),
     supabase.from('uploads').select('client_id, video_id, datum, uhrzeit, status, titel').is('deleted_at', null).gte('datum', datumPlus(tag, -30)).limit(1000),
     supabase.from('video_aenderungen').select('id, video_id, client_id, art, status, chat_status, created_at').is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
     supabase.from('invoices').select('id, client_id, recipient, gross, amount, open_amount, due_date').eq('status', 'sent').lt('due_date', tag),
-    supabase.from('leads').select('id, name, stage, next_followup').is('deleted_at', null).in('stage', ['new', 'contacted', 'talking']),
+    supabase.from('leads').select('id, name, stage, next_followup, phone, notes').is('deleted_at', null).in('stage', ['new', 'contacted', 'talking', 'offer']),
     supabase.from('system_status').select('job, last_ok, last_error'),
+    supabase.from('activities').select('lead_id, created_at').not('lead_id', 'is', null).like('body', `${ERSTKONTAKT}%`).gte('created_at', `${datumPlus(tag, -1)}T00:00:00Z`),
   ])
   // Lieber der alte Stand als ein falsches "Alles erledigt"
-  for (const r of [pk, cl, vi, up, au, re, le, jo]) if (r.error) throw r.error
+  for (const r of [pk, cl, vi, up, au, re, le, jo, ek]) if (r.error) throw r.error
   const c = new Map(((cl.data ?? []) as { id: string; name: string; metricool_brand_id: string | null }[]).map((x) => [x.id, x]))
   const jetzt = new Date()
   const [h, m] = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(jetzt).split(':').map(Number)
@@ -257,7 +262,9 @@ export async function ladeNurDu(): Promise<NurDu> {
     })),
     videos: (vi.data ?? []) as NVideo[], uploads: (up.data ?? []) as NUpload[], auftraege: (au.data ?? []) as NAuftrag[],
     rechnungen: ((re.data ?? []) as any[]).map((r) => ({ id: r.id, name: c.get(r.client_id)?.name ?? r.recipient ?? 'Rechnung', betrag: Number(r.open_amount ?? r.gross ?? r.amount ?? 0), due_date: r.due_date })),
-    leads: (le.data ?? []) as NLead[], jobs: (jo.data ?? []) as NJob[],
+    leads: (le.data ?? []) as NLead[],
+    leadsNeuHeute: new Set(((ek.data ?? []) as { lead_id: string; created_at: string }[]).filter((x) => alsDatum(x.created_at) === tag).map((x) => x.lead_id)).size,
+    jobs: (jo.data ?? []) as NJob[],
   })
 }
 

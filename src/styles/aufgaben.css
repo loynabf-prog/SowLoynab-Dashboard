@@ -1,0 +1,37 @@
+/* Aufgaben (22.12.2026): oben eintippen, darunter der Tag. */
+.au { max-width: 720px; }
+.au > h1 { margin: 8px 2px 16px; font-size: 30px; line-height: 1.12; font-weight: 700; letter-spacing: -0.028em; }
+.au-neu { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 8px 0 18px; border-radius: 18px; background: var(--bg-card); }
+.au-neu:focus-within { box-shadow: 0 0 0 2px var(--akzent); }
+.au-neu input { flex: 1; min-width: 0; height: 56px; border: none !important; background: none !important; box-shadow: none !important; outline: none; padding: 0 !important; font: inherit; font-size: 16px; color: var(--text); }
+.au-neu button { flex: none; width: 42px; height: 42px; border: none; border-radius: 50%; display: grid; place-items: center; background: var(--akzent); color: #fff; cursor: pointer; }
+.au-neu button:disabled { background: var(--fill); color: var(--text-dim); }
+.au-lesung { min-height: 20px; margin: 7px 18px 14px; font-size: 13.5px; color: var(--text-muted); }
+.au-gruppe { margin-bottom: 22px; }
+.au-gruppe h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.au-gruppe h2 span { font-size: 15px; font-weight: 500; color: var(--text-dim); }
+.au-liste { background: var(--bg-card); border-radius: 18px; overflow: hidden; }
+.au-liste > * + * { box-shadow: inset 0 .5px 0 var(--sep); }
+.au-zeile { display: flex; align-items: center; min-height: 60px; padding-right: 14px; background: var(--bg-card); }
+.au-kreis { flex: none; width: 54px; align-self: stretch; display: grid; place-items: center; border: none; background: none; cursor: pointer; }
+.au-kreis i { width: 24px; height: 24px; border: 2px solid var(--todo); border-radius: 50%; display: grid; place-items: center; color: #fff; transition: background .15s, border-color .15s; }
+.au-kreis.wichtig i { border-color: var(--akzent); }
+.au-kreis:hover i { background: var(--akzent-soft); }
+.au-kreis[aria-pressed="true"] i { background: var(--akzent); border-color: var(--akzent); }
+.au-kreis svg { width: 14px; height: 14px; }
+.au-text { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 10px 8px 10px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.au-text strong { font-size: 15.5px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+.au-text small { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 13.5px; color: var(--text-muted); }
+.au-text b { font-weight: 550; }
+.au-text b.rot { color: var(--rot); }
+.fertig .au-text strong { color: var(--text-dim); text-decoration: line-through; }
+.au-leer { padding: 18px; border-radius: 18px; background: var(--bg-card); color: var(--text-muted); font-size: 15px; }
+.au-alt { margin-bottom: 22px; padding: 18px; border-radius: 20px; background: var(--akzent-soft); }
+.au-alt > small { font-size: 14px; color: var(--akzent-tief); font-weight: 600; }
+.au-alt h2 { margin: 6px 0 2px; font-size: 19px; line-height: 1.25; font-weight: 650; letter-spacing: -0.016em; overflow-wrap: anywhere; }
+.au-alt p { margin: 0 0 14px; font-size: 14.5px; color: var(--text-muted); }
+.au-alt div { display: flex; flex-wrap: wrap; gap: 8px; }
+.au-alt button { min-height: 44px; padding: 0 16px; border: none; border-radius: 999px; background: var(--bg-card); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.au-alt button.stark { background: var(--akzent); color: #fff; }
+.au-alt button.still { background: none; color: var(--akzent-tief); }
+.au button:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; border-radius: 12px; }

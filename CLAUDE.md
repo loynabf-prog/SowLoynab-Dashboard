@@ -8,10 +8,13 @@ Fassie und Lion tragen nichts von Hand ein – Claude trägt auf Zuruf ein. Das 
 | Wo steht jedes Video | `/produktion` (Brett mit 7 Stufen) | `videos` – Stufe wird in `src/lib/pipeline.ts` (`phaseVon`) berechnet, nirgends sonst |
 | Skript | Video anklicken auf `/produktion` | `videos.script` |
 | Drehtag | Streifen oben auf `/produktion`, Kalender (Kategorie „Dreh“) | `events` mit `kind='dreh'`, `client_id`, `planned_videos`; Videos hängen über `videos.shoot_event_id` dran |
-| Posting | `/plan` | `videos.scheduled_date/time`, `status='planned'`, nach dem Posten `status='posted'` + `posted_at` |
+| Posting (Kalender, Verteilen, Metricool-Stand) | `/plan` | `videos.scheduled_date/time`, `status='planned'`, nach dem Posten `status='posted'` + `posted_at` |
 | Schnitt + Änderungswünsche | `/schnitt/:id` | `videos.produktion_stufe`, `video_aenderungen` |
 | Monats-Soll je Kunde | Balken unten auf `/produktion`, `/monate` | `client_month_plans.quota` (sonst `clients.monthly_quota`) |
 | Anfragen / Erstgespräche | `/leads`, `/termine` | `leads`, `termin_slots` |
+| Was von selbst läuft, was steht | `/automatik` | `system_status` (Sätze in `src/lib/automatik.ts`) |
+| Drehtag-Vorschläge | `/produktion?drehtage=1` | `src/lib/drehplan.ts`, legt `events` an |
+| Learnings je Kunde | `/analyse`, Kundenakte | `wissen` (`kategorie='learning'`) |
 | Fernseher | `/tv` (4 Szenen, wechseln von selbst; `/tv?szene=produktion` hält eine fest) | `src/lib/leitstand.ts` |
 
 ## Stufen eines Videos (genau diese Reihenfolge)

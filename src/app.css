@@ -741,6 +741,9 @@
   border-radius: 6px;
 }
 .activity-del:hover { color: var(--danger); background: rgba(220, 38, 38, 0.08); }
+.activity-icon { color: var(--akzent); padding-top: 2px; }
+.activity-del { min-width: 40px; min-height: 40px; display: grid; place-items: center; margin: -8px -8px -8px 0; }
+.activity-del.sicher { padding: 0 12px; background: var(--rot); color: #fff; font-weight: 600; }
 
 .overview-cols {
   display: grid;

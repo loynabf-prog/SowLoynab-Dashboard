@@ -12,35 +12,16 @@ import PasswortCard from '../components/PasswortCard'
 import { ladeNutzung, type NutzungZeile } from '../lib/nutzung'
 import { ALLE_SEITEN } from '../lib/bereiche'
 
-interface StatusRow { job: string; last_ok: string | null; last_error: string | null; last_error_at: string | null; detail: string | null }
-const JOB_LABEL: Record<string, string> = {
-  'mail-sync': 'Postfach-Abruf',
-  'refresh-stats': 'Auto-Statistik (Videos)',
-  'refresh-account-stats': 'Auto-Statistik (Accounts)',
-}
-
-function ago(s: string | null): string {
-  if (!s) return 'noch nie'
-  const min = Math.round((Date.now() - new Date(s).getTime()) / 60000)
-  if (min < 1) return 'gerade eben'
-  if (min < 60) return `vor ${min} Min`
-  const h = Math.round(min / 60)
-  if (h < 24) return `vor ${h} Std`
-  return `vor ${Math.round(h / 24)} Tg`
-}
-
 export default function Settings() {
   const { toast } = useToast()
   const [c, setC] = useState<Company>({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [status, setStatus] = useState<StatusRow[]>([])
   const set = (k: keyof Company, v: any) => setC((p) => ({ ...p, [k]: v }))
 
   useEffect(() => {
     getCompany().then((x) => { setC(x); setLoading(false) })
-    supabase.from('system_status').select('*').then(({ data }) => setStatus((data ?? []) as StatusRow[]))
   }, [])
 
   async function testZoho() {
@@ -133,31 +114,6 @@ export default function Settings() {
       <PackagesCard />
 
       <CategoriesCard />
-
-      <div className="settings-card" style={{ marginTop: 18 }}>
-        <div className="section-divider" style={{ borderTop: 'none', paddingTop: 0 }}>Systemstatus</div>
-        <p className="muted" style={{ fontSize: 13, margin: '4px 0 12px' }}>
-          Zeigt, ob die automatischen Hintergrund-Aufgaben laufen. Ein roter Eintrag = da klemmt etwas.
-        </p>
-        {status.length === 0 ? (
-          <div className="col-empty">Noch keine Läufe erfasst. (Nach der Einrichtung erscheinen hier Postfach-Abruf & Statistik.)</div>
-        ) : (
-          <div className="status-list">
-            {status.map((s) => {
-              const bad = !!s.last_error && (!s.last_ok || (s.last_error_at ?? '') > (s.last_ok ?? ''))
-              return (
-                <div className={`status-row ${bad ? 'bad' : 'ok'}`} key={s.job}>
-                  <span className="status-dot" />
-                  <div className="status-main">
-                    <strong>{JOB_LABEL[s.job] ?? s.job}</strong>
-                    <span className="muted">{bad ? `Fehler ${ago(s.last_error_at)}: ${s.last_error}` : `zuletzt OK ${ago(s.last_ok)}${s.detail ? ` · ${s.detail}` : ''}`}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
 
       <NutzungCard />
     </>

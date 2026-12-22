@@ -27,6 +27,8 @@ import {
   BLOECKE, TAGE, TAGE_LANG, type AnalyseVideo, type Sortierung,
 } from '../lib/analyse'
 import LineChart from '../components/LineChart'
+import Erkenntnisse from '../components/Erkenntnisse'
+import { erkenntnisse, formatAus, hatInhalt, type EVideo } from '../lib/erkenntnisse'
 import '../styles/zahlen.css'
 import Modal from '../components/Modal'
 import { zahlenJetztHolen } from '../lib/videoAktionen'
@@ -69,9 +71,11 @@ export default function Analytics() {
       supabase.from('video_analyse').select('*'),
       supabase.from('clients').select('id, name, logo_url, brand').is('deleted_at', null),
       supabase.from('client_stats').select('client_id, captured_on, account_id, followers_ig, followers_tiktok').order('captured_on', { ascending: true }),
-    ]).then(([v, k, s]) => {
+      supabase.from('videos').select('id, script').eq('status', 'posted').is('deleted_at', null).ilike('script', '%FORMAT:%'),
+    ]).then(([v, k, s, f]) => {
       if (v.error) setFehler(v.error.message)
-      setRoh(((v.data ?? []) as Record<string, unknown>[]).map(normalisiere))
+      const format = new Map(((f.data ?? []) as { id: string; script: string | null }[]).map((x) => [x.id, formatAus(x.script)]))
+      setRoh(((v.data ?? []) as Record<string, unknown>[]).map((x) => ({ ...normalisiere(x), format: format.get(x.id as string) ?? null })))
       setKunden((k.data ?? []) as Kunde[])
       setStats(nurGesamt((s.data ?? []) as StatRow[]))
       setStatsVergleich(ohneNeueAccounts((s.data ?? []) as StatRow[]))
@@ -103,6 +107,13 @@ export default function Analytics() {
     for (const v of alle) if (imZeitraum(v, tage)) n.set(v.client_id, (n.get(v.client_id) ?? 0) + 1)
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([id, anzahl]) => ({ id, anzahl, name: kundeVon.get(id)?.name ?? 'Kunde' }))
   }, [alle, tage, kundeVon])
+
+  // Was wir daraus machen: je Kunde im gewaehlten Zeitraum. Ohne Auswahl nur Kunden mit einer echten Aussage.
+  const ergebnis = useMemo(() => {
+    const ids = [...new Set(videos.map((v) => v.client_id))]
+    return ids.map((id) => ({ kunde: kundeVon.get(id)!, e: erkenntnisse(id, videos as EVideo[], idx) }))
+      .filter((x) => kunde || hatInhalt(x.e)).sort((a, b) => b.e.anzahl - a.e.anzahl)
+  }, [videos, idx, kunde, kundeVon])
 
   // ------------------------------------------------------------ Lage
   const lage = useMemo(() => {
@@ -246,6 +257,13 @@ export default function Analytics() {
           <div title="Views geteilt durch Follower beim Posten (Median). Über 1 = über die eigene Community hinaus."><strong>{lage.vpf == null ? '–' : faktorText(lage.vpf)}</strong><span>pro Follower</span></div>
         </div>
       </div>
+
+      {ergebnis.length > 0 && (
+        <>
+          <div className="n-abschnitt"><h2>Was wir daraus machen</h2></div>
+          <Erkenntnisse key={kunde ?? 'alle'} liste={ergebnis} zeitraum={tage == null ? 'alle bisher' : `letzte ${tage} Tage`} offenStart={!!kunde} />
+        </>
+      )}
 
       {/* ------------------------------------------------------- Entwicklung */}
       {monate.length > 0 && (

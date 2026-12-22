@@ -3,7 +3,7 @@
 // "Spaeter" legt eine Karte bis morgen weg (nur auf diesem Geraet).
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AlertTriangle, CalendarClock, Camera, Check, ChevronRight, CircleHelp, Eye, Flame, ReceiptEuro, Send, Target, Timer, type LucideIcon } from 'lucide-react'
 import LogoFrame from './LogoFrame'
 import { useToast } from '../context/ToastContext'
@@ -43,7 +43,8 @@ function Zeichen({ s }: { s: Schritt }) {
   return <span className="nd-logo"><LogoFrame name={s.kunde.name} logoUrl={s.kunde.logo} /><i className={['fehler', 'metricool'].includes(s.art) ? 'rot' : ''}><I strokeWidth={2.6} /></i></span>
 }
 
-export function NurDuListe({ schritte, onNeu }: { schritte: Schritt[]; onNeu: () => void }) {
+/** imKunden: in der Kundenakte -- ohne Ueberschrift, Logo und Stempeluhr, ohne Knopf auf die eigene Seite */
+export function NurDuListe({ schritte, onNeu, imKunden }: { schritte: Schritt[]; onNeu: () => void; imKunden?: string }) {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { memberId } = useIdentity()
@@ -93,18 +94,18 @@ export function NurDuListe({ schritte, onNeu }: { schritte: Schritt[]; onNeu: ()
   }
 
   const stunde = new Date().getHours()
-  const ohneJob = !!memberId && !laufend && stunde >= 8 && stunde < 20
+  const ohneJob = !imKunden && !!memberId && !laufend && stunde >= 8 && stunde < 20
 
   return (
     <section className="nd" aria-label="Was dich braucht">
-      <header className="nd-kopf">
+      {!imKunden && <header className="nd-kopf">
         <h1>{da.length === 0 ? (weggelegt ? 'Für heute fertig.' : 'Alles läuft.') : da.length === 1 ? 'Eine Sache braucht dich.' : `${da.length} Sachen brauchen dich.`}</h1>
         {weggelegt > 0 && <button className="nd-text" onClick={() => spaeter(null)}>{weggelegt} für morgen weggelegt – zurückholen</button>}
-      </header>
+      </header>}
 
       {erste ? (
         <article className="nd-eins" key={erste.key}>
-          <div className="nd-eins-kopf"><Zeichen s={erste} /><span>{erste.kunde?.name ?? 'Agentur'}</span></div>
+          {!imKunden && <div className="nd-eins-kopf"><Zeichen s={erste} /><span>{erste.kunde?.name ?? 'Agentur'}</span></div>}
           <h2>{erste.titel}</h2>
           <p>{erste.satz}</p>
           {/* Mehrere Posts: erst sehen, welche -- dann einzeln oder alle bestaetigen */}
@@ -118,11 +119,11 @@ export function NurDuListe({ schritte, onNeu }: { schritte: Schritt[]; onNeu: ()
           )}
           <div className="nd-knoepfe">
             {!(erste.art === 'posten' && sammel(erste)) && <button className="nd-los" disabled={!!tut} onClick={() => tun(erste)}>{tut === erste.key ? 'Moment …' : erste.aktion}</button>}
-            {['posten', 'bestaetigen', 'einplanen'].includes(erste.art) && <button className="nd-leise" onClick={() => navigate(erste.ziel)}>Ansehen</button>}
+            {['posten', 'bestaetigen', 'einplanen'].includes(erste.art) && erste.ziel !== `/client/${imKunden}` && <button className="nd-leise" onClick={() => navigate(erste.ziel)}>Ansehen</button>}
             <button className="nd-leise" onClick={() => spaeter(erste.key)}>Morgen</button>
           </div>
         </article>
-      ) : (
+      ) : imKunden ? null : (
         <div className="nd-leer"><Check strokeWidth={2.4} /><span>{weggelegt ? 'Der Rest kommt morgen wieder.' : 'Nichts wartet auf dich. Schönen Tag.'}</span></div>
       )}
 
@@ -130,8 +131,8 @@ export function NurDuListe({ schritte, onNeu }: { schritte: Schritt[]; onNeu: ()
         <div className="nd-rest">
           {zeigen.map((s) => (
             <button key={s.key} className="nd-zeile" onClick={() => navigate(s.ziel)}>
-              <Zeichen s={s} />
-              <span className="nd-zeile-text"><strong>{s.titel}</strong><small>{[s.kunde?.name, s.satz].filter(Boolean).join(' · ')}</small></span>
+              <Zeichen s={imKunden ? { ...s, kunde: null } : s} />
+              <span className="nd-zeile-text"><strong>{s.titel}</strong><small>{[!imKunden && s.kunde?.name, s.satz].filter(Boolean).join(' · ')}</small></span>
               <ChevronRight className="nd-pfeil" />
             </button>
           ))}
@@ -149,7 +150,7 @@ export function NurDuListe({ schritte, onNeu }: { schritte: Schritt[]; onNeu: ()
 export function LaeuftVonSelbst({ laeuft }: { laeuft: Laeuft[] }) {
   return (
     <section className="nd-laeuft" aria-label="Läuft von selbst">
-      <h2>Läuft von selbst</h2>
+      <h2><Link to="/automatik">Läuft von selbst<ChevronRight aria-hidden /></Link></h2>
       <dl>
         {laeuft.map((l) => (
           <div key={l.key} className={l.ok ? '' : 'warn'}>

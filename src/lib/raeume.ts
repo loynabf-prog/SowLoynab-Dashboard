@@ -32,8 +32,7 @@ export const RAEUME: Raum[] = [
       { to: '/', label: 'Heute', end: true },
       { to: '/kalender', label: 'Kalender' },
       { to: '/plan', label: 'Plan' },
-      { to: '/upload', label: 'Upload' },
-    ], auch: ['/aufgaben', '/posting', '/zeiten'] },
+    ], auch: ['/aufgaben', '/upload', '/posting', '/zeiten'] },
   { key: 'kunden', label: 'Kunden', icon: Users,
     reiter: [
       { to: '/kunden', label: 'Kunden' },

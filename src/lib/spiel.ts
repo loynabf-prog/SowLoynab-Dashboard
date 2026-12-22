@@ -314,8 +314,8 @@ export interface Ausstattung {
 }
 
 export const AUSSTATTUNG: Ausstattung[] = [
-  { key: 'cafetisch', name: 'Euer Tisch im Café', tut: 'Der Pilot: was heute ansteht, bevor es brennt.', abLevel: 0, ziel: { art: 'crm', pfad: '/pilot' } },
-  { key: 'schreibtisch', name: 'Schreibtisch', tut: 'Der Pilot: was heute ansteht, bevor es brennt.', abLevel: 0, ziel: { art: 'crm', pfad: '/pilot' } },
+  { key: 'cafetisch', name: 'Euer Tisch im Café', tut: 'Der Pilot: was heute ansteht, bevor es brennt.', abLevel: 0, ziel: { art: 'crm', pfad: '/automatik' } },
+  { key: 'schreibtisch', name: 'Schreibtisch', tut: 'Der Pilot: was heute ansteht, bevor es brennt.', abLevel: 0, ziel: { art: 'crm', pfad: '/automatik' } },
   { key: 'ofen', name: 'Backstube', tut: 'Was gerade geschnitten wird — und was fertig zum Posten ist.', abLevel: 0, ziel: { art: 'crm', pfad: '/ofen' } },
   { key: 'kalender', name: 'Posting-Plan', tut: 'Welches Video wann rausgeht.', abLevel: 0, ziel: { art: 'crm', pfad: '/plan' } },
   { key: 'pinnwand', name: 'Pinnwand', tut: 'Quests und Meilensteine der Agentur.', abLevel: 0, ziel: { art: 'reiter', reiter: 'quests' } },

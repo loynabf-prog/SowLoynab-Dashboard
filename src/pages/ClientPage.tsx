@@ -76,6 +76,7 @@ import { useToast } from '../context/ToastContext'
 import { useTeam } from '../context/TeamContext'
 import { heute } from '../lib/datum'
 import ReichweiteBalken from '../components/ReichweiteBalken'
+import KundeJetzt from '../components/KundeJetzt'
 import PostFeed from '../components/PostFeed'
 import { reichweite } from '../lib/reichweite'
 
@@ -641,6 +642,10 @@ export default function ClientPage() {
         </div>
       )}
 
+
+      <KundeJetzt client={client} mengen={mengen} stand={videos}
+        drehtage={termine.filter((t) => t.kind === 'dreh').map((t) => t.starts_on)}
+        onPlan={(m) => { setPlanStart(m); setPlanOffen(true) }} onVertrag={() => setEditClient(true)} onNeu={loadVideos} />
 
       {/* Bis wann sind wir bei diesem Kunden sicher? Gruen = gepostet oder
           bei Metricool eingeplant, gelb = in Arbeit, rot = fehlt (14.11.2026). */}
@@ -2396,8 +2401,8 @@ function GrowthSection({ stats, accounts, onAdd }: { stats: any[]; accounts: Cli
   const ig = gesamt.filter((s) => s.followers_ig != null).map((s) => ({ x: s.captured_on, y: Number(s.followers_ig) }))
   const tt = gesamt.filter((s) => s.followers_tiktok != null).map((s) => ({ x: s.captured_on, y: Number(s.followers_tiktok) }))
   const series: Series[] = []
-  if (ig.length) series.push({ key: 'ig', label: 'Instagram', color: '#e0521a', points: ig })
-  if (tt.length) series.push({ key: 'tt', label: 'TikTok', color: '#2563eb', points: tt })
+  if (ig.length) series.push({ key: 'ig', label: 'Instagram', color: '#3d7a80', points: ig })
+  if (tt.length) series.push({ key: 'tt', label: 'TikTok', color: '#1d1d1f', points: tt })
   const enough = ig.length >= 2 || tt.length >= 2
 
   // Nur zeigen, wenn es wirklich mehrere Accounts gibt -- bei einem
@@ -2421,7 +2426,7 @@ function GrowthSection({ stats, accounts, onAdd }: { stats: any[]; accounts: Cli
         <LineChart series={series} />
       ) : (
         <div className="col-empty" style={{ padding: 18 }}>
-          Noch zu wenig Daten. Trag die aktuellen Follower ein — ab dem 2. Eintrag siehst du die Kurve. 
+          Noch zu wenig Daten. Trag die aktuellen Follower ein — ab dem 2. Eintrag siehst du die Kurve.
         </div>
       )}
 

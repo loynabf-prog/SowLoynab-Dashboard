@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react'
+// Leads: vorne der Stapel fuer heute (ein Lead gross, Ergebnis antippen, der
+// naechste kommt), dahinter die Tafel mit allen Stufen. Ablauf: lib/leadAblauf.ts.
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { MapPinned, Plus, Trash2 } from 'lucide-react'
+import LeadStapel from '../components/LeadStapel'
+import { ERGEBNISSE, ERSTKONTAKT, nachKontakt, stapel, vergeblicheVersuche, type Ergebnis } from '../lib/leadAblauf'
+import { alsDatum, heute } from '../lib/datum'
+import { celebrate } from '../lib/confetti'
 import { supabase } from '../lib/supabase'
 import { normHandle } from '../lib/accounts'
 import { useAuth } from '../context/AuthContext'
@@ -14,13 +21,17 @@ import { useIdentity } from '../context/IdentityContext'
 import { useToast } from '../context/ToastContext'
 import { funktionsFehler } from '../lib/funktion'
 
-export default function Leads() {
+type Kontakt = { lead_id: string; body: string; created_at: string }
+
+export default function Leads({ demo }: { demo?: { leads: Lead[]; kontakte: Kontakt[] } } = {}) {
   const { user } = useAuth()
-  const { members } = useTeam()
+  const { members, byId } = useTeam()
   const { memberId } = useIdentity()
   const { toast } = useToast()
-  const [leads, setLeads] = useState<Lead[]>([])
-  const [loading, setLoading] = useState(true)
+  const [leads, setLeads] = useState<Lead[]>(demo?.leads ?? [])
+  const [kontakte, setKontakte] = useState<Kontakt[]>(demo?.kontakte ?? [])
+  const [ansicht, setAnsicht] = useState<'heute' | 'alle'>('heute')
+  const [loading, setLoading] = useState(!demo)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Lead | null>(null)
   const [creating, setCreating] = useState(false)
@@ -29,15 +40,60 @@ export default function Leads() {
   const [filterMember, setFilterMember] = useState<string>('')
   const { dragId, drop, startDrag } = usePointerBoard(moveLead)
 
-  async function load() {
+  const load = useCallback(async () => {
+    if (demo) return
     setError(null)
-    const { data, error } = await supabase
-      .from('leads')
-      .select('*')
-      .order('created_at', { ascending: true })
-    if (error) setError(error.message)
-    else setLeads((data ?? []).filter((l: any) => !l.deleted_at) as Lead[])
+    const [l, k] = await Promise.all([
+      supabase.from('leads').select('*').order('created_at', { ascending: true }),
+      supabase.from('activities').select('lead_id, body, created_at').not('lead_id', 'is', null).order('created_at', { ascending: false }).limit(1000),
+    ])
+    const fehler = l.error ?? k.error
+    if (fehler) setError(fehler.message)
+    else {
+      setLeads((l.data ?? []).filter((x: any) => !x.deleted_at) as Lead[])
+      setKontakte((k.data ?? []) as Kontakt[])
+    }
     setLoading(false)
+  }, [demo])
+
+  const tag = heute()
+  const vergeblich = useMemo(() => {
+    const je = new Map<string, string[]>()
+    for (const k of kontakte) je.set(k.lead_id, [...(je.get(k.lead_id) ?? []), k.body])
+    return new Map([...je].map(([id, t]) => [id, vergeblicheVersuche(t)]))
+  }, [kontakte])
+  const neuHeute = useMemo(() => new Set(kontakte.filter((k) => k.body.startsWith(ERSTKONTAKT) && alsDatum(k.created_at) === tag).map((k) => k.lead_id)).size, [kontakte, tag])
+  const anzahlHeute = useMemo(() => stapel(leads, tag, neuHeute).dran.length, [leads, tag, neuHeute])
+
+  /** Ein Tipp: Kontakt in den Verlauf, Stufe und naechster Termin nach festem Ablauf. */
+  async function ergebnis(l: Lead, e: Ergebnis) {
+    const { patch, text } = nachKontakt(l, e, vergeblich.get(l.id) ?? 0, tag)
+    if (demo) { setLeads((x) => x.map((y) => (y.id === l.id ? { ...y, ...patch } : y))); return }
+    // Erst der Lead: gilt nur, wenn ihn nicht gerade jemand anders weitergeschoben hat
+    const { data, error } = await supabase.from('leads').update(patch).eq('id', l.id).eq('stage', l.stage).select('id')
+    if (error) { toast('Konnte nicht speichern: ' + error.message); return }
+    if (!data?.length) { toast('Hat sich inzwischen geändert – neu geladen'); await load(); return }
+    const v = await supabase.from('activities').insert({ kind: 'call', body: text, lead_id: l.id, client_id: null, created_by: user?.id ?? null }).select('id').single()
+    if (v.error) toast('Termin steht, aber der Verlauf wurde nicht gespeichert: ' + v.error.message)
+    if (e === 'zusage') celebrate()
+    window.dispatchEvent(new Event('daten-geaendert'))
+    await load()
+    const name = ERGEBNISSE.find((x) => x.key === e)!.name
+    toast(patch.next_followup ? `${name} – wieder dran am ${Number(patch.next_followup.slice(8))}.${Number(patch.next_followup.slice(5, 7))}.` : name, {
+      label: 'Rückgängig',
+      onClick: async () => {
+        // Nur zuruecknehmen, was noch so dasteht, wie wir es gesetzt haben
+        const q = supabase.from('leads').update({ stage: l.stage, next_followup: l.next_followup }).eq('id', l.id).eq('stage', patch.stage ?? l.stage)
+        const r = await (patch.next_followup ? q.eq('next_followup', patch.next_followup) : q.is('next_followup', null)).select('id')
+        if (r.error) { toast('Konnte nicht zurücknehmen: ' + r.error.message); return }
+        if (!r.data?.length) { toast('Hat sich inzwischen geändert – neu geladen'); load(); return }
+        if (v.data) {
+          const w = await supabase.from('activities').delete().eq('id', (v.data as { id: string }).id)
+          if (w.error) toast('Zurückgenommen, aber der Verlaufseintrag steht noch da')
+        }
+        load()
+      },
+    })
   }
 
   function orderVal(l: Lead) {
@@ -61,6 +117,7 @@ export default function Leads() {
   }
 
   useEffect(() => {
+    if (demo) return
     load()
     const ch = supabase
       .channel('leads-changes')
@@ -69,8 +126,7 @@ export default function Leads() {
     return () => {
       supabase.removeChannel(ch)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [demo, load])
 
   async function patchLead(id: string, patch: Partial<Lead>) {
     setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))
@@ -145,24 +201,25 @@ export default function Leads() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Leads</h1>
-          <span className="sub">
-            {loading
-              ? 'Lade …'
-              : `${leads.length} Leads · offenes Potenzial ${euro(totalOpen)}/Mon. · ${leads.filter((l) => l.stage === 'won').length} gewonnen`}
-          </span>
-        </div>
-        <div className="spacer" />
-        <button className="btn" onClick={() => setMapsOpen(true)}>
-          Google Maps
-        </button>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          + Lead
-        </button>
+      <div className="lead-kopf">
+        <h1>{loading ? 'Leads' : error && !leads.length ? 'Stand unbekannt.' : anzahlHeute === 0 ? 'Heute kein Lead offen.' : anzahlHeute === 1 ? 'Ein Lead ist dran.' : `${anzahlHeute} Leads sind dran.`}</h1>
+        <button className="btn" onClick={() => setMapsOpen(true)}><MapPinned size={17} /> Google Maps</button>
+        <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={17} /> Lead</button>
       </div>
 
+      <div className="n-segment" role="tablist" aria-label="Ansicht">
+        <button role="tab" aria-selected={ansicht === 'heute'} className={ansicht === 'heute' ? 'on' : ''} onClick={() => setAnsicht('heute')}>Heute <small>{anzahlHeute}</small></button>
+        <button role="tab" aria-selected={ansicht === 'alle'} className={ansicht === 'alle' ? 'on' : ''} onClick={() => setAnsicht('alle')}>Alle <small>{leads.length}</small></button>
+      </div>
+
+      {error && <div className="error-box" style={{ marginBottom: 16 }}>{error}</div>}
+
+      {ansicht === 'heute' && !loading && !(error && !leads.length) && (
+        <LeadStapel leads={leads} tag={tag} ich={(memberId && byId(memberId)?.name) || 'Fassie'} neuHeute={neuHeute} vergeblich={vergeblich} onErgebnis={ergebnis} onOeffnen={setEditing} />
+      )}
+
+      {ansicht === 'alle' && <>
+      <p className="p-fuss" style={{ margin: '0 4px 14px' }}>{leads.filter((l) => l.stage === 'won').length} gewonnen{totalOpen > 0 ? `, offen sind ${euro(totalOpen)} im Monat` : ''}</p>
       <div className="toolbar-row">
         <input
           className="search-input"
@@ -185,8 +242,6 @@ export default function Leads() {
           </button>
         )}
       </div>
-
-      {error && <div className="error-box" style={{ marginBottom: 16 }}>{error}</div>}
 
       <div className="pipeline">
         {LEAD_STAGE_ORDER.map((stage) => {
@@ -259,20 +314,6 @@ export default function Leads() {
                       </select>
 
                       <div className="lead-actions">
-                        {/* Ein Tipp = Kontakt festgehalten + naechster Schritt in 3 Tagen
-                            (15.11.2026: 21 Leads lagen ohne naechsten Schritt rum) */}
-                        {(l.stage === 'new' || l.stage === 'contacted' || l.stage === 'talking') && (
-                          <button
-                            className="btn btn-sm btn-primary"
-                            onClick={() => {
-                              const d = new Date(); d.setDate(d.getDate() + 3)
-                              patchLead(l.id, { stage: l.stage === 'new' ? 'contacted' : l.stage, next_followup: d.toISOString().slice(0, 10) })
-                            }}
-                            title="Kontakt gehabt – in 3 Tagen wieder dran"
-                          >
-                            {l.stage === 'new' ? 'Angeschrieben' : 'Nachgefasst'}
-                          </button>
-                        )}
                         <button className="btn btn-sm" onClick={() => setEditing(l)}>
                           Details
                         </button>
@@ -288,9 +329,7 @@ export default function Leads() {
                           )
                         )}
                         <div className="spacer" />
-                        <button className="btn btn-sm btn-danger" onClick={() => deleteLead(l.id)}>
-                          
-                        </button>
+                        <button className="btn btn-sm btn-danger" onClick={() => deleteLead(l.id)} aria-label={`${l.name} löschen`}><Trash2 size={15} /></button>
                       </div>
                     </div>
                   )
@@ -301,6 +340,7 @@ export default function Leads() {
           )
         })}
       </div>
+      </>}
 
       {(creating || editing) && (
         <LeadModal

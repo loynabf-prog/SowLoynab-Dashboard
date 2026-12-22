@@ -54,7 +54,7 @@ describe('pilot', () => {
     const a = pilot({ kunden: [kunde({ name: 'A', ziel: 15, fertig_ohne_termin: 2 })] }).empfehlungen.find((x) => x.art === 'rueckstand')!
     expect(a.aktion).toBe('Einplanen')
     const b = pilot({ kunden: [kunde({ name: 'B', ziel: 15, belegt: 3 })] }).empfehlungen.find((x) => x.art === 'rueckstand')!
-    expect(b.aktion).toBe('In den Ofen')
+    expect(b.aktion).toBe('Schneiden lassen')
     const c = pilot({ kunden: [kunde({ name: 'C', ziel: 15 })] }).empfehlungen.find((x) => x.art === 'rueckstand')!
     expect(c.aktion).toBe('Kundenakte')
   })

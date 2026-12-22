@@ -196,7 +196,7 @@ export function kundenLage(k: PilotKunde, heute = k.heute): KundenLage {
   } else if (ziel === 0) {
     ampel = n(k.ziel_naechster) > 0 && fehlt > 0 ? 'gelb' : 'gruen'
     satz = n(k.ziel_naechster) > 0
-      ? `Diesen Monat nichts bestellt · nächster Monat ${n(k.ziel_naechster)}`
+      ? `Diesen Monat nichts geplant · nächster Monat ${n(k.ziel_naechster)}`
       : gepostet > 0 ? `${gepostet} gepostet, kein Ziel` : 'Kein Ziel'
   } else if (gepostet >= ziel) {
     ampel = 'gruen'
@@ -255,7 +255,7 @@ export function pilot(e: PilotEingang): Pilot {
         const [aktion, ziel] = n(k.fertig_ohne_termin) > 0
           ? ['Einplanen', `/client/${k.client_id}`]
           : n(k.belegt) > 0 && n(k.im_ofen) + n(k.zettel) === 0
-            ? ['In den Ofen', '/ofen']
+            ? ['Schneiden lassen', '/produktion']
             : ['Kundenakte', `/client/${k.client_id}`]
         aus.push({
           ...basis, key: `rueck-${k.client_id}`, art: 'rueckstand', prio: 90 + bonus, ampel: mitVertrag(k) ? 'rot' : 'gelb', zahl: diff,
@@ -270,20 +270,20 @@ export function pilot(e: PilotEingang): Pilot {
         aus.push({
           ...basis, key: `plan-${k.client_id}`, art: 'einplanen', prio: 85 + bonus, ampel: 'gelb', zahl: n(k.fertig_ohne_termin),
           titel: `${plural(n(k.fertig_ohne_termin), 'fertiges Video', 'fertige Videos')} ohne Posting-Tag`,
-          warum: 'Liegt auf dem Teller, aber im Kalender steht nichts. Der Pilot verteilt sie auf die freien Tage.',
+          warum: 'Fertig, aber im Plan steht nichts. Der Knopf verteilt sie auf die freien Tage.',
           aktion: 'Einplanen', ziel: `/client/${k.client_id}`,
         })
       }
 
       // --- Vorrat reicht nicht: drehen -------------------------------------
-      // Drehtage plant ihr selbst (Kalender). Der Pilot sagt nur, wie viele
-      // Videos in den naechsten 30 Tagen fehlen -- und ob die Ideen reichen.
+      // Hier steht, wie viele Videos in den naechsten 30 Tagen fehlen -- und ob
+      // die Ideen reichen. Der Knopf oeffnet die fertigen Drehtag-Vorschlaege.
       if (l.fehlt > 0) {
         aus.push({
           ...basis, key: `vorrat-${k.client_id}`, art: 'vorrat', prio: 80 + bonus, ampel: mitVertrag(k) ? 'rot' : 'gelb', zahl: l.fehlt,
           titel: `${plural(l.fehlt, 'Video fehlt', 'Videos fehlen')} für die nächsten 30 Tage`,
-          warum: `Bestellt ${l.bedarf}, mit Material ${l.vorrat}. Das heißt: drehen.`,
-          aktion: 'Kundenakte', ziel: `/client/${k.client_id}`,
+          warum: `Gebraucht werden ${l.bedarf}, Material ist für ${l.vorrat} da. Das heißt: drehen.`,
+          aktion: 'Drehtag setzen', ziel: '/produktion?drehtage=1',
         })
         // --- Ideen reichen nicht fuer den Dreh ---------------------------
         const ideenVorrat = n(k.ideen) + n(k.teig)
@@ -291,7 +291,7 @@ export function pilot(e: PilotEingang): Pilot {
           aus.push({
             ...basis, key: `ideen-${k.client_id}`, art: 'ideen', prio: 70 + bonus, ampel: 'gelb', zahl: l.fehlt - ideenVorrat,
             titel: `${plural(l.fehlt - ideenVorrat, 'Idee fehlt', 'Ideen fehlen')} für den nächsten Dreh`,
-            warum: `${l.fehlt} Videos zu drehen, ${ideenVorrat} Ideen da. Ohne Ideen kein Bestellzettel.`,
+            warum: `${l.fehlt} Videos zu drehen, ${ideenVorrat} Ideen da.`,
             aktion: 'Ideen holen', ziel: `/client/${k.client_id}?tab=pool`,
           })
         }
@@ -385,17 +385,17 @@ export function pilot(e: PilotEingang): Pilot {
         key: `raus-${wer}`, art: 'raus', clientId: null, kunde: null, logo: null, besitzer,
         prio: 95, ampel: 'gelb', zahl: b.raus,
         titel: `${plural(b.raus, 'Video wartet', 'Videos warten')} auf dein OK`,
-        warum: `${b.kunden.join(', ')} — Vorschau fertig, liegt unter der Lampe. Servieren oder zurück in den Ofen.`,
-        aktion: 'Anschauen', ziel: '/ofen',
+        warum: `${b.kunden.join(', ')} — die Vorschau ist fertig. Ansehen, dann freigeben oder Änderungen sagen.`,
+        aktion: 'Ansehen', ziel: '/schnitt',
       })
     }
     if (b.backt === 0 && b.belegt > 0 && besitzer) {
       aus.push({
         key: `ofen-${besitzer}`, art: 'ofen', clientId: null, kunde: null, logo: null, besitzer,
         prio: 75, ampel: 'gelb', zahl: b.belegt,
-        titel: `Dein Ofen steht leer — ${plural(b.belegt, 'Video', 'Videos')} mit Material`,
-        warum: 'Material ist da, aber kein Bestellzettel. Ein leerer Ofen ist verschenkte Zeit.',
-        aktion: 'Anwerfen', ziel: '/ofen',
+        titel: `${plural(b.belegt, 'Video', 'Videos')} mit Material, aber nichts im Schnitt`,
+        warum: 'Das Material ist da, es fehlt nur der Auftrag.',
+        aktion: 'Ansehen', ziel: '/produktion',
       })
     }
   }
@@ -408,7 +408,7 @@ export function pilot(e: PilotEingang): Pilot {
       key: `erfolg-${er.video_id}`, art: 'erfolg', clientId: er.client_id, kunde: k?.name ?? null, logo: k?.logo_url ?? null,
       besitzer: k?.zustaendig_id ?? null, prio: 45, ampel: 'blau', zahl: er.faktor, videoId: er.video_id,
       titel: `„${er.title}“ läuft ${er.faktor.toFixed(1).replace('.', ',')}× besser als sonst`,
-      warum: 'Was doppelt so gut läuft, verdient eine Fortsetzung. Der Pilot legt die Idee an.',
+      warum: 'Was doppelt so gut läuft, verdient eine Fortsetzung. Der Knopf legt die Idee an.',
       aktion: 'Mehr davon', ziel: `/client/${er.client_id}?tab=pool`,
     })
   }

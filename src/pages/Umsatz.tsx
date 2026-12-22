@@ -88,7 +88,7 @@ export default function Umsatz() {
           ))}
           {monate.length === 0 && <div className="um-leer">Noch keine Monatspläne mit Beträgen.</div>}
         </div>
-        <p className="um-fuss">Dunkel = gestellt, orange = davon bezahlt. Bisher bezahlt insgesamt: <b>{euro(u.gesamtBezahlt)}</b>{u.bester ? <> · bester Monat {monatName(u.bester.key)} mit <b>{euro(u.bester.betrag)}</b></> : null}.</p>
+        <p className="um-fuss">Grau = gestellt, farbig = davon bezahlt. Bisher bezahlt insgesamt: <b>{euro(u.gesamtBezahlt)}</b>{u.bester ? <> · bester Monat {monatName(u.bester.key)} mit <b>{euro(u.bester.betrag)}</b></> : null}.</p>
       </section>
     </div>
   )

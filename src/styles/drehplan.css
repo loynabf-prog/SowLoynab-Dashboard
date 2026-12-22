@@ -1,0 +1,31 @@
+/* Drehtage setzen (22.12.2026) */
+.dp { display: flex; flex-direction: column; gap: 10px; }
+.dp-satz, .dp-leer { margin: 0 0 4px; font-size: 15px; line-height: 1.45; color: var(--text-muted); }
+.dp-kunde { border-radius: 16px; background: var(--bg-sunken); }
+.dp-kunde.an { background: var(--akzent-soft); }
+.dp-kopf { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 10px 14px; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dp-kopf:disabled { cursor: default; opacity: .6; }
+.dp-kopf > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dp-kopf strong { font-size: 16px; font-weight: 650; }
+.dp-kopf small { font-size: 13.5px; color: var(--text-muted); }
+.dp-kopf small.frage { color: var(--rot); }
+.dp-kopf i { flex: none; width: 26px; height: 26px; border: 2px solid var(--text-dim); border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.dp-kunde.an .dp-kopf i { background: var(--akzent); border-color: var(--akzent); }
+.dp-wahl { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.dp-tage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dp-tage button { min-height: 56px; border: none; border-radius: 13px; background: var(--bg-card); color: var(--text); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.dp-tage strong { font-size: 15px; font-weight: 650; }
+.dp-tage small { font-size: 13px; color: var(--text-muted); }
+.dp-tage button[aria-checked="true"] { background: var(--akzent); color: #fff; }
+.dp-tage button[aria-checked="true"] small { color: rgba(255, 255, 255, .85); }
+.dp-zahl { display: flex; align-items: center; justify-content: space-between; border-radius: 13px; background: var(--bg-card); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dp-zahl button { width: 48px; height: 44px; border: none; background: none; color: var(--akzent); display: grid; place-items: center; cursor: pointer; }
+.dp-warn { margin: 0; font-size: 14px; color: var(--rot); }
+.dp-los { min-height: 50px; margin-top: 4px; justify-content: center; }
+.dp-fertig { display: flex; align-items: center; gap: 10px; padding: 12px 8px 12px 16px; border-radius: 16px; background: var(--bg-sunken); }
+.dp-fertig > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.dp-fertig small { font-size: 14px; line-height: 1.4; color: var(--text-muted); }
+.dp-fertig button { flex: none; width: 46px; height: 46px; border: none; border-radius: 50%; background: none; color: var(--akzent); display: grid; place-items: center; cursor: pointer; }
+.dp button:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.dp-auf { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: none; border-radius: 999px; background: var(--akzent); color: #fff; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.dp-auf.leise { background: var(--akzent-soft); color: var(--akzent-tief); }

@@ -40,13 +40,15 @@ function tagName(iso: string, heuteIso: string): string {
 }
 
 export default function PostZeile({
-  video, frist, heuteIso, zeigeDatum, nurSchritt,
+  video, frist, heuteIso, zeigeDatum, nurSchritt, stand,
   onPosten, onLink, onVorarbeit, onTermin, onOeffnen, onKunde, onVideo,
 }: {
   video: TagVideo
   frist: FristInfo
   heuteIso: string
   zeigeDatum?: boolean
+  /** Wie es um den Post wirklich steht (Metricool) -- ersetzt den Fristen-Satz. */
+  stand?: { text: string; ok: boolean }
   /** Produktion: der Knopf ist immer genau dieser Schritt. */
   nurSchritt?: VorarbeitKey
   onPosten: () => void
@@ -82,13 +84,13 @@ export default function PostZeile({
     : frist.schritt ? SYMBOL[frist.schritt] : SYMBOL.ohne
   // Farbe des Punkts = Dringlichkeit, nicht Arbeitsschritt
   const farbe = phase === 'offen'
-    ? (frist.ampel === 'rot' ? 'rot' : frist.ampel === 'gelb' ? 'gelb' : sym.farbe)
+    ? stand ? (stand.ok ? 'gruen' : 'rot') : (frist.ampel === 'rot' ? 'rot' : frist.ampel === 'gelb' ? 'gelb' : sym.farbe)
     : sym.farbe
 
   const grund = phase === 'gepostet'
     ? (fehlt.length === 2 ? 'Gepostet — beide Links fehlen' : `Gepostet — ${fehlt[0] === 'tiktok' ? 'TikTok' : 'Instagram'}-Link fehlt`)
-    : phase === 'fertig' ? 'Gepostet' : frist.text
-  const ton = phase === 'offen' ? (frist.ampel === 'rot' ? 'rot' : frist.ampel === 'gelb' ? 'gelb' : '') : phase === 'gepostet' ? 'gelb' : ''
+    : phase === 'fertig' ? 'Gepostet' : stand?.text ?? frist.text
+  const ton = phase === 'offen' && stand ? (stand.ok ? '' : 'rot') : phase === 'offen' ? (frist.ampel === 'rot' ? 'rot' : frist.ampel === 'gelb' ? 'gelb' : '') : phase === 'gepostet' ? 'gelb' : ''
   const datum = zeigeDatum && video.scheduled_date && !(phase === 'offen' && video.scheduled_date < heuteIso)
     ? tagName(video.scheduled_date, heuteIso) : null
   const zeit = video.scheduled_time ? video.scheduled_time.slice(0, 5) : null

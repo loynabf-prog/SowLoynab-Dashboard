@@ -18,6 +18,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useTeam } from '../context/TeamContext'
 import TerminModal from '../components/TerminModal'
+import DrehPlaner from '../components/DrehPlaner'
 import Tagesplan from '../components/Tagesplan'
 import Wochenplan from '../components/Wochenplan'
 import type { CalEventRow } from '../lib/types'
@@ -41,6 +42,8 @@ export default function Calendar() {
   const [ansicht, setAnsicht] = useState<'monat' | 'woche'>(() => (localStorage.getItem('kal-ansicht') === 'woche' ? 'woche' : 'monat'))
   const waehleAnsicht = (a: 'monat' | 'woche') => { setAnsicht(a); localStorage.setItem('kal-ansicht', a) }
   const [modal, setModal] = useState<{ termin: CalEventRow | null; datum?: string; wer?: string[]; zeit?: string } | null>(null)
+
+  const [planer, setPlaner] = useState(false)
 
   const spuren: Spur[] = useMemo(() => [
     // Spalten neutral -- Farbe gehoert der Kategorie
@@ -108,6 +111,7 @@ export default function Calendar() {
     <div className="kal">
       <div className="kal-kopf">
         <h1>Kalender</h1>
+        <button className="dp-auf leise kal-dreh" onClick={() => setPlaner(true)}>Drehtage</button>
         <button className="kal-neu" onClick={() => setModal({ termin: null, datum: tag })}><Plus strokeWidth={2.6} /> Termin</button>
       </div>
 
@@ -166,6 +170,7 @@ export default function Calendar() {
       <div className="kal-legende">{legende.map((k) => <span key={k.name}><i style={{ background: k.farbe }} />{k.name}</span>)}</div>
       <p className="kal-hinweis">Volle Breite = Agentur (beide). Links = nur Fassie, rechts = nur Lion. Tipp auf eine freie Stelle = neuer Termin zu dieser Zeit.</p>
 
+      {planer && <DrehPlaner onClose={() => setPlaner(false)} onSaved={laden} />}
       {modal && (
         <TerminModal
           termin={modal.termin}

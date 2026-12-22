@@ -2,6 +2,7 @@
 // zeigen die Seiten mit erfundenen Beispieldaten -- zum Pruefen des Aussehens
 // ohne Login. Kommt nicht in den Build (App.tsx laedt es nur bei DEV).
 import { useParams } from 'react-router-dom'
+import { seitenDemo } from './seitenDemo'
 import Fernseher, { type TvDemo } from '../pages/Fernseher'
 import Produktion from '../pages/Produktion'
 import SchnittRaum from '../pages/SchnittRaum'
@@ -99,6 +100,8 @@ const heuteDemo = {
 
 export default function Vorschau() {
   const { was } = useParams()
+  const seite = seitenDemo(was ?? '')
+  if (seite) return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}>{seite}</div></div>
   if (was === 'heute') return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}><Overview demo={heuteDemo} /></div></div>
   if (was === 'schnitt') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittRaum daten={schnittDemo} demoId="demo" /></div>
   if (was === 'tv') return <Fernseher demo={demo} />

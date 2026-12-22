@@ -1,6 +1,6 @@
 // Pilot-Bausteine: die Empfehlungsliste mit dem einen Knopf, der Monatsbalken
 // je Kunde, und der Hook, der beides laedt. Genutzt auf Heute (Top 3), auf
-// /pilot (alles) und in der Kundenakte (nur dieser Kunde).
+// /automatik (alles) und in der Kundenakte (nur dieser Kunde).
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -35,7 +35,7 @@ export const SYMBOL: Record<Empfehlung['art'], { icon: LucideIcon; farbe: string
 }
 
 /** Laedt den Piloten und hoert auf Aenderungen. */
-export function usePilot(): { pilot: Pilot | null; fehler: string | null; neu: () => void } {
+export function usePilot(an = true): { pilot: Pilot | null; fehler: string | null; neu: () => void } {
   const [pilot, setPilot] = useState<Pilot | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const laden = useCallback(async () => {
@@ -43,12 +43,13 @@ export function usePilot(): { pilot: Pilot | null; fehler: string | null; neu: (
     setFehler(p.fehler)
     setPilot({ lagen: p.lagen, empfehlungen: p.empfehlungen })
   }, [])
-  useEffect(() => { laden() }, [laden])
+  useEffect(() => { if (an) laden() }, [laden, an])
   useEffect(() => {
+    if (!an) return
     const neu = () => laden()
     window.addEventListener('daten-geaendert', neu)
     return () => window.removeEventListener('daten-geaendert', neu)
-  }, [laden])
+  }, [laden, an])
   return { pilot, fehler, neu: laden }
 }
 
@@ -65,10 +66,10 @@ export function LageBalken({ l, klein }: { l: KundenLage; klein?: boolean }) {
   )
 }
 
-/** Die Pizza-Stufen eines Kunden als kleine Zaehler. */
+/** Wie viele Videos in welcher Stufe liegen. */
 export function Stufen({ k }: { k: KundenLage['kunde'] }) {
   const teile: [string, number][] = [
-    ['Teig', k.teig + k.ideen], ['Belegt', k.belegt], ['Ofen', k.im_ofen + k.zettel], ['Raus', k.raus], ['Teller', k.eingeplant + k.fertig_ohne_termin],
+    ['Ideen', k.teig + k.ideen], ['Gedreht', k.belegt], ['Schnitt', k.im_ofen + k.zettel], ['Prüfen', k.raus], ['Fertig', k.eingeplant + k.fertig_ohne_termin],
   ]
   return (
     <div className="pl-stufen">
@@ -168,7 +169,7 @@ export function PilotListe({ liste, onNeu, ohneKunde, kompakt, leer }: ListeProp
                 <span className="n-text">
                   <span className="n-titel pl-titel">{e.titel}</span>
                   <span className="n-unter pl-warum">
-                    {[!ohneKunde && e.kunde, kompakt ? null : e.warum, !mein && e.besitzer ? 'anderer Ofen' : null].filter(Boolean).join(' · ')}
+                    {[!ohneKunde && e.kunde, kompakt ? null : e.warum, !mein && e.besitzer ? 'nicht deiner' : null].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </button>
@@ -187,7 +188,7 @@ export function PilotListe({ liste, onNeu, ohneKunde, kompakt, leer }: ListeProp
   )
 }
 
-/** Eine Kundenzeile auf /pilot: Logo, Name, Satz, Balken, Stufen. */
+/** Eine Kundenzeile auf /automatik: Logo, Name, Satz, Balken, Stufen. */
 export function KundenZeile({ l }: { l: KundenLage }) {
   const navigate = useNavigate()
   const k = l.kunde
@@ -197,7 +198,7 @@ export function KundenZeile({ l }: { l: KundenLage }) {
       <span className="pl-kunde-text">
         <span className="pl-kunde-kopf">
           <strong>{k.name}</strong>
-          {l.gruen ? <span className="pl-prognose gruen">✓ {monatName(k.monat)}</span>
+          {l.gruen ? <span className="pl-prognose gruen">{monatName(k.monat)} geprüft</span>
             : k.ziel > 0 && !l.pausiert && <span className={`pl-prognose ${l.ampel}`}>{l.prognose} von {k.ziel}</span>}
         </span>
         <LageBalken l={l} />

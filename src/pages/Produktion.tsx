@@ -4,10 +4,11 @@
 // Eingetragen wird meist per Zuruf ueber Claude -- die Seite ist zum Sehen.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarDays, Clapperboard, FileText, Play, Send, TriangleAlert } from 'lucide-react'
 import LogoFrame from '../components/LogoFrame'
 import Modal from '../components/Modal'
+import DrehPlaner from '../components/DrehPlaner'
 import { supabase } from '../lib/supabase'
 import { WT, ausIso } from '../lib/kalender'
 import {
@@ -24,6 +25,12 @@ export default function Produktion({ demo }: { demo?: Pipeline } = {}) {
   const [fehler, setFehler] = useState<string | null>(null)
   const [kunde, setKunde] = useState<string>('')
   const [offen, setOffen] = useState<Karte | null>(null)
+  // /produktion?drehtage=1 oeffnet die Vorschlaege direkt (Heute und Automatik)
+  const [params, setParams] = useSearchParams()
+  const [planer, setPlaner] = useState(false)
+  const gewuenscht = params.get('drehtage') === '1'
+  useEffect(() => { if (gewuenscht) setPlaner(true) }, [gewuenscht])
+  const planerZu = () => { setPlaner(false); if (gewuenscht) setParams((x) => { x.delete('drehtage'); return x }, { replace: true }) }
   // Handy: statt sieben Spalten nebeneinander eine Stufe zur Zeit, per Daumen umschaltbar
   const [stufe, setStufe] = useState<Phase | null>(null)
   const brett = useRef<HTMLElement>(null)
@@ -72,9 +79,12 @@ export default function Produktion({ demo }: { demo?: Pipeline } = {}) {
       </header>
 
       <section className="pr-block">
-        <h2><Clapperboard strokeWidth={2.2} /> Drehtage &amp; Kundentermine</h2>
+        <div className="pr-zeile-kopf">
+          <h2><Clapperboard strokeWidth={2.2} /> Drehtage &amp; Kundentermine</h2>
+          <button className={`dp-auf ${naechsterDreh ? 'leise' : ''}`} onClick={() => setPlaner(true)}>Drehtage setzen</button>
+        </div>
         {p.drehtage.length === 0
-          ? <p className="pr-hinweis">Nichts eingetragen. Sag Claude „Drehtag bei … am …“, dann steht er hier.</p>
+          ? <p className="pr-hinweis">Noch nichts eingetragen.</p>
           : <div className="pr-drehs">{p.drehtage.slice(0, 12).map((d) => <DrehKarte key={d.termin.id} d={d} />)}</div>}
       </section>
 
@@ -120,6 +130,7 @@ export default function Produktion({ demo }: { demo?: Pipeline } = {}) {
         <Legende />
       </section>
 
+      {planer && <DrehPlaner onClose={planerZu} onSaved={laden} />}
       {offen && <VideoDialog k={offen} drehtage={p.drehtage.filter((d) => d.termin.client_id === offen.video.client_id)} onClose={() => setOffen(null)} onSaved={() => { setOffen(null); laden() }} />}
     </div>
   )

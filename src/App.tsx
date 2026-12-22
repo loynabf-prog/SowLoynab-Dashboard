@@ -23,7 +23,6 @@ import Performance from './pages/Performance'
 import Analytics from './pages/Analytics'
 import Invoices from './pages/Invoices'
 import Fernseher from './pages/Fernseher'
-import Upload from './pages/Upload'
 import Inspirations from './pages/Inspirations'
 import Lexikon from './pages/Lexikon'
 import Postfach from './pages/Postfach'
@@ -31,7 +30,7 @@ import Settings from './pages/Settings'
 import Firma from './pages/Firma'
 import Chat from './pages/Chat'
 import Mehr from './pages/Mehr'
-import PilotSeite from './pages/Pilot'
+import Automatik from './pages/Automatik'
 import Anleitung from './pages/Anleitung'
 import Dokumente from './pages/Dokumente'
 import Zeiten from './pages/Zeiten'
@@ -105,7 +104,7 @@ export default function App() {
         <Route path="/zentrale" element={<Zentrale />} />
         <Route path="/aufgaben" element={<Tasks />} />
         <Route path="/plan" element={<Posting />} />
-        <Route path="/upload" element={<Upload />} />
+        <Route path="/upload" element={<Navigate to="/plan" replace />} />
         <Route path="/posting" element={<Navigate to="/plan" replace />} />
         {/* Produktion laeuft seit 28.10.2026 komplett ueber die Backstube */}
         <Route path="/produktion" element={<Produktion />} />
@@ -125,7 +124,8 @@ export default function App() {
         <Route path="/dokumente" element={<Dokumente />} />
         <Route path="/papierkorb" element={<Trash />} />
         <Route path="/mehr" element={<Mehr />} />
-        <Route path="/pilot" element={<PilotSeite />} />
+        <Route path="/automatik" element={<Automatik />} />
+        <Route path="/pilot" element={<Navigate to="/automatik" replace />} />
         <Route path="/anleitung" element={<Anleitung />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/chat/:id" element={<Chat />} />

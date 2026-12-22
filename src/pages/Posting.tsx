@@ -1,349 +1,269 @@
-// Plan: was rausgeht -- und ob es rechtzeitig fertig wird.
-// ---------------------------------------------------------------------------
-// Statt einer langen Liste ein Wochenstreifen: jeder Tag mit einem Punkt
-// in der Ampelfarbe seines schlimmsten Posts. Man tippt einen Tag an und
-// sieht nur dessen Posts. Was hinterherhaengt oder ohne Link ist, steht als
-// je ein Band oben und klappt erst auf, wenn man es braucht.
+// Plan: geht alles raus? Ein Monat auf einen Blick, daneben der gewaehlte Tag
+// und die naechsten. Seit 22.12.2026 eine Seite -- der fruehere Upload-Kalender
+// (/upload) steckt hier drin.
 //
-// Fristen (lib/fristen.ts): gedreht 21 Tage, geschnitten 3, eingeplant 1
-// Tag vor dem Posting-Tag. Live: aendert Lion etwas, sieht man es sofort.
+// Gruen heisst: gepostet oder in Metricool wirklich geplant (lib/postKalender.ts).
+// Oben stehen nur Dinge, die jemand anfassen muss: ueberfaellig, fertig ohne
+// Tag (ein Tipp verteilt sie), Links, die fehlen.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Flame, Link2, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { monatsKalender, monatPlus, monatName } from '../lib/monate'
 import { useNavigate } from 'react-router-dom'
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Flame, Link2, type LucideIcon } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { useGemerkt, istGemerkt } from '../lib/merken'
-import { nachPause, type MitPause } from '../lib/pause'
+import { monatPlus, monatName } from '../lib/monate'
 import { celebrate } from '../lib/confetti'
 import { useToast } from '../context/ToastContext'
 import { type TagVideo } from '../components/PostSchritt'
 import PostZeile from '../components/PostZeile'
+import LogoFrame from '../components/LogoFrame'
 import { heute, datumPlus } from '../lib/datum'
-import { nachKunde, proKundeSatz } from '../lib/tageslage'
-import { fristInfo, nachDringlichkeit, jetztUhrzeit } from '../lib/fristen'
-import { fehlendeLinks, mitKundeLaden, mitPlattformen, postPhase } from '../lib/postschritte'
-import {
-  alsGepostet, linkSetzen, postenPatch, terminSetzen, vorarbeitSetzen,
-  type LinkFeld, type VorarbeitKey,
-} from '../lib/videoAktionen'
+import { proKundeSatz } from '../lib/tageslage'
+import { fristInfo, jetztUhrzeit } from '../lib/fristen'
+import { fehlendeLinks, KUNDE_SELECT, mitPlattformen, postPhase } from '../lib/postschritte'
+import { alsGepostet, linkSetzen, postenPatch, terminSetzen, vorarbeitSetzen, type LinkFeld, type VorarbeitKey } from '../lib/videoAktionen'
+import { einplanen } from '../lib/pilotAktionen'
+import { kurzDatum } from '../lib/pilot'
+import { phaseVon, type PVideo } from '../lib/pipeline'
+import { monatsRaster, postTage, tagFarbe, ungesichert, type Eintrag, type KKunde, type KUpload, type KVideo } from '../lib/postKalender'
+import '../styles/upload.css'
 
-/** Wie weit nach vorn wir schauen. Etwas mehr als die Dreh-Frist. */
-const VORAUS_TAGE = 70
 /** Wie weit zurueck verpasste oder unvollstaendige Posts noch auftauchen. */
 const RUECKBLICK_TAGE = 60
+const VORSCHAU_TAGE = 3
 
-function wochentag(iso: string): string {
-  return new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })
-}
+export interface PlanDaten { videos: TagVideo[]; ohneTag: TagVideo[]; uploads: KUpload[]; kunden: KKunde[]; stand: string | null }
+const leer: PlanDaten = { videos: [], ohneTag: [], uploads: [], kunden: [], stand: null }
 
-export default function Posting() {
+const langerTag = (t: string, heuteIso: string) => t === heuteIso ? 'Heute' : t === datumPlus(heuteIso, 1) ? 'Morgen'
+  : new Date(t + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+
+export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [videos, setVideos] = useGemerkt<TagVideo[]>('plan.videos', [])
-  const [ohneTermin, setOhneTermin] = useGemerkt('plan.ohneTermin', 0)
-  // Pausierte Kunden (0045) stehen nicht im Plan -- nur ein Hinweis darauf.
-  const [pausiert, setPausiert] = useGemerkt<string[]>('plan.pausiert', [])
-  const [loading, setLoading] = useState(() => !istGemerkt('plan.videos'))
-  // Datum und Uhrzeit laufen mit: wer die Seite ueber Mitternacht oder
-  // ueber die Post-Uhrzeit offen hat, sieht trotzdem den richtigen Stand.
+  const [d, setD] = useState<PlanDaten>(demo ?? leer)
+  const [loading, setLoading] = useState(!demo)
+  const [fehler, setFehler] = useState<string | null>(null)
+  // Datum und Uhrzeit laufen mit: wer die Seite ueber Mitternacht offen hat, sieht trotzdem den richtigen Stand.
   const [jetzt, setJetzt] = useState(() => ({ tag: heute(), zeit: jetztUhrzeit() }))
   const heuteIso = jetzt.tag
-  const morgenIso = datumPlus(heuteIso, 1)
+  const [monat, setMonat] = useState(() => heuteIso.slice(0, 7))
+  const [wahl, setWahl] = useState<string | null>(null)
+  const [band, setBand] = useState<string | null>(null)
+  const [verteilt, setVerteilt] = useState<string | null>(null)
+  const raster = useMemo(() => monatsRaster(monat), [monat])
 
+  const lauf = useRef(0)
   const laden = useCallback(async () => {
+    if (demo) return
+    const nr = ++lauf.current
     const tag = heute()
-    const [res, offen] = await Promise.all([
-      mitKundeLaden((kunde) => supabase
-        .from('videos')
-        .select(`*, ${kunde}`)
-        .is('deleted_at', null)
-        .gte('scheduled_date', datumPlus(tag, -RUECKBLICK_TAGE))
-        .lte('scheduled_date', datumPlus(tag, VORAUS_TAGE))
-        .order('scheduled_date', { ascending: true })
-        .order('scheduled_time', { ascending: true, nullsFirst: false })),
-      supabase
-        .from('videos')
-        .select('id', { count: 'exact', head: true })
-        .is('deleted_at', null)
-        .is('scheduled_date', null)
-        .neq('status', 'posted'),
+    const von = [raster[0], datumPlus(tag, -RUECKBLICK_TAGE)].sort()[0]
+    const bis = [raster[raster.length - 1], datumPlus(tag, 21)].sort()[1]
+    const [v, o, u, k, s, a] = await Promise.all([
+      supabase.from('videos').select(`*, ${KUNDE_SELECT}`).is('deleted_at', null).gte('scheduled_date', von).lte('scheduled_date', bis)
+        .order('scheduled_date').order('scheduled_time', { nullsFirst: false }).limit(2000),
+      supabase.from('videos').select(`*, ${KUNDE_SELECT}`).is('deleted_at', null).is('scheduled_date', null).in('status', ['todo', 'ready']).limit(1000),
+      supabase.from('uploads').select('metricool_id, client_id, video_id, datum, uhrzeit, status, titel').is('deleted_at', null).gte('datum', von).lte('datum', bis).limit(2000),
+      supabase.from('clients').select('id, name, client_type, brand_color, metricool_brand_id, logo_url').is('deleted_at', null),
+      supabase.from('system_status').select('last_ok').eq('job', 'metricool-sync').maybeSingle(),
+      supabase.from('video_aenderungen').select('video_id').is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
     ])
-    if (res.error) { toast('Konnte Videos nicht laden: ' + res.error.message); setLoading(false); return }
-    const liste = mitPlattformen((res.data ?? []) as unknown as TagVideo[])
-    const { laufend, pausiert: weg } = nachPause(liste as (TagVideo & { clients?: MitPause | null })[])
-    setVideos(laufend as TagVideo[])
-    setPausiert([...new Set(weg.map((v) => (v.clients as { name?: string } | null)?.name).filter(Boolean))] as string[])
-    setOhneTermin(offen.count ?? 0)
+    if (nr !== lauf.current) return
+    const f = [v, o, u, k, s, a].find((x) => x.error)?.error
+    if (f) { setFehler(f.message); setLoading(false); return }
+    const imSchnitt = new Set(((a.data ?? []) as { video_id: string }[]).map((x) => x.video_id))
+    const laufend = (l: TagVideo[]) => l.filter((x) => !(x.clients as { pausiert_seit?: string | null } | null)?.pausiert_seit)
+    setD({
+      videos: laufend(mitPlattformen((v.data ?? []) as unknown as TagVideo[]) as TagVideo[]),
+      ohneTag: laufend((o.data ?? []) as unknown as TagVideo[]).filter((x) => phaseVon(x as unknown as PVideo) === 'bereit' && !imSchnitt.has(x.id)),
+      uploads: (u.data ?? []) as KUpload[], kunden: (k.data ?? []) as KKunde[],
+      stand: (s.data as { last_ok: string | null } | null)?.last_ok ?? null,
+    })
+    setFehler(null)
     setLoading(false)
-  }, [toast])
+  }, [demo, raster])
 
-  useEffect(() => { laden() }, [laden])
-
-  // Live-Abgleich: jede Aenderung an Videos -> kurz gesammelt neu laden.
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
-    const neu = () => {
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => laden(), 600)
-    }
-    const ch = supabase
-      .channel('posting-videos')
+    if (demo) return
+    laden()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const neu = () => { clearTimeout(timer); timer = setTimeout(laden, 600) }
+    const ch = supabase.channel('plan-seite')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'videos' }, neu)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'uploads' }, neu)
       .subscribe()
-    // Zurueck in die App (Handy entsperrt, Tab gewechselt): frisch laden.
-    const sichtbar = () => {
-      if (document.visibilityState !== 'visible') return
-      setJetzt({ tag: heute(), zeit: jetztUhrzeit() })
-      laden()
-    }
+    const sichtbar = () => { if (document.visibilityState === 'visible') { setJetzt({ tag: heute(), zeit: jetztUhrzeit() }); laden() } }
     document.addEventListener('visibilitychange', sichtbar)
     const uhr = setInterval(() => setJetzt({ tag: heute(), zeit: jetztUhrzeit() }), 60_000)
-    return () => {
-      supabase.removeChannel(ch)
-      document.removeEventListener('visibilitychange', sichtbar)
-      clearInterval(uhr)
-      if (timer.current) clearTimeout(timer.current)
-    }
-  }, [laden])
+    return () => { supabase.removeChannel(ch); document.removeEventListener('visibilitychange', sichtbar); clearInterval(uhr); clearTimeout(timer) }
+  }, [demo, laden])
 
-  // ---- Einteilen -----------------------------------------------------------
-  const f = useCallback((v: TagVideo) => fristInfo(v, heuteIso, jetzt.zeit), [heuteIso, jetzt.zeit])
-  const [wahl, setWahl] = useState<string | null>(null)
-  const [band, setBand] = useState<'brennt' | 'links' | null>(null)
+  // ---- Rechnen -------------------------------------------------------------
+  const kunden = useMemo(() => new Map(d.kunden.map((k) => [k.id, k])), [d.kunden])
+  const tage = useMemo(() => postTage(d.videos as unknown as KVideo[], d.uploads, kunden), [d.videos, d.uploads, kunden])
+  const video = useMemo(() => new Map(d.videos.map((v) => [v.id, v])), [d.videos])
+  const verpasst = d.videos.filter((v) => (v.scheduled_date ?? '9') < heuteIso && v.status !== 'posted')
+  const linksFehlen = d.videos.filter((v) => (v.scheduled_date ?? '9') < heuteIso && postPhase(v) === 'gepostet')
+    .sort((a, b) => (b.scheduled_date ?? '').localeCompare(a.scheduled_date ?? '')).slice(0, 15)
+  const jeKunde = useMemo(() => {
+    const m = new Map<string, { name: string; logo: string | null; ids: string[] }>()
+    for (const v of d.ohneTag) {
+      const e = m.get(v.client_id) ?? { name: v.clients?.name ?? 'Kunde', logo: v.clients?.logo_url ?? null, ids: [] }
+      e.ids.push(v.id); m.set(v.client_id, e)
+    }
+    return [...m].sort((a, b) => b[1].ids.length - a[1].ids.length)
+  }, [d.ohneTag])
+  const luecken = ungesichert(tage, heuteIso, datumPlus(heuteIso, 14))
+  const unbekannt = !!fehler && !d.kunden.length // nie etwas geladen: dann auch nichts behaupten
   const gewaehlt = wahl ?? heuteIso
-
-  const einteilung = useMemo(() => {
-    const vergangen = videos.filter((v) => (v.scheduled_date ?? '') < heuteIso)
-    const offen = videos.filter((v) => v.status !== 'posted')
-    const verpasst = vergangen.filter((v) => v.status !== 'posted')
-    const linksFehlen = vergangen
-      .filter((v) => postPhase(v) === 'gepostet')
-      .sort((a, b) => (b.scheduled_date ?? '').localeCompare(a.scheduled_date ?? ''))
-      .slice(0, 15)
-    const brennt = nachDringlichkeit(offen.filter((v) => f(v).ampel === 'rot'), heuteIso, jetzt.zeit)
-
-    // Pro Tag: alle Posts und die schlimmste Ampel.
-    const proTag = new Map<string, TagVideo[]>()
-    for (const v of videos) if (v.scheduled_date) proTag.set(v.scheduled_date, [...(proTag.get(v.scheduled_date) ?? []), v])
-    const RANG = { rot: 3, gelb: 2, gruen: 1 } as Record<string, number>
-    const ampelTag = (tag: string): string | null => {
-      const l = proTag.get(tag)
-      if (!l || l.length === 0) return null
-      let schlimm = 'gruen'
-      for (const v of l) {
-        if (v.status === 'posted') continue
-        const a = f(v).ampel
-        if ((RANG[a] ?? 0) > (RANG[schlimm] ?? 0)) schlimm = a
-      }
-      return schlimm
-    }
-
-    const zahlen = offen.map(f)
-    return {
-      brennt, verpasst, linksFehlen, proTag, ampelTag,
-      zahl: (a: string) => zahlen.filter((x) => x.ampel === a).length,
-    }
-  }, [videos, heuteIso, jetzt.zeit, f])
-
-  // ---- Ansicht: Tag / 3 Tage / Woche / Monat -- immer ab heute, nie zurueck.
-  const [ansicht, setAnsichtRoh] = useState<'tag' | '3' | 'woche' | 'monat'>(() => {
-    try { const a = localStorage.getItem('sl-plan-ansicht'); if (a === 'tag' || a === '3' || a === 'woche' || a === 'monat') return a } catch { /* egal */ }
-    return '3'
-  })
-  const setAnsicht = (a: typeof ansicht) => { setAnsichtRoh(a); try { localStorage.setItem('sl-plan-ansicht', a) } catch { /* egal */ } }
-  const [monatKey, setMonatKey] = useState(() => heuteIso.slice(0, 7))
-  const zeigeTag = (t: string) => { setWahl(t); setAnsicht('tag'); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const tageAb = (n: number) => Array.from({ length: n }, (_, i) => datumPlus(heuteIso, i))
+  const zeigeTage = wahl && wahl !== heuteIso ? [wahl] : Array.from({ length: VORSCHAU_TAGE }, (_, i) => datumPlus(heuteIso, i))
 
   // ---- Aktionen ------------------------------------------------------------
+  const aendere = (id: string, patch: Partial<TagVideo>) => setD((x) => ({ ...x, videos: x.videos.map((v) => (v.id === id ? { ...v, ...patch } : v)) }))
   async function posten(v: TagVideo) {
     const zeit = new Date()
-    setVideos((prev) => prev.map((x) => (x.id === v.id ? { ...x, ...(postenPatch({ ...v, posted_at: null }, zeit) as Partial<TagVideo>) } : x)))
+    aendere(v.id, postenPatch({ ...v, posted_at: null }, zeit) as Partial<TagVideo>)
+    const f = await alsGepostet(v, zeit)
+    if (f) { toast('Konnte nicht speichern: ' + f); laden(); return }
     celebrate()
-    const fehler = await alsGepostet(v, zeit)
-    if (fehler) { toast('Konnte nicht speichern: ' + fehler); laden(); return }
-    toast('Gepostet — stark!')
+    toast('Gepostet')
   }
-
   async function link(v: TagVideo, feld: LinkFeld, url: string) {
-    setVideos((prev) => prev.map((x) => (x.id === v.id ? { ...x, [feld]: url } : x)))
-    const fehler = await linkSetzen(v.id, feld, url)
-    if (fehler) { toast('Konnte nicht speichern: ' + fehler); laden(); return }
-    toast(fehlendeLinks({ ...v, [feld]: url }).length === 0 ? 'Alle Links drin — erledigt' : 'Gespeichert')
+    aendere(v.id, { [feld]: url })
+    const f = await linkSetzen(v.id, feld, url)
+    if (f) { toast('Konnte nicht speichern: ' + f); laden(); return }
+    toast(fehlendeLinks({ ...v, [feld]: url }).length === 0 ? 'Alle Links drin' : 'Gespeichert')
   }
-
   async function vorarbeit(v: TagVideo, key: VorarbeitKey, wert: boolean) {
-    const { patch, fehler } = await vorarbeitSetzen(v, key, wert)
-    if (fehler) { toast('Konnte nicht speichern: ' + fehler); laden(); return }
-    setVideos((prev) => prev.map((x) => (x.id === v.id ? { ...x, ...patch } : x)))
+    const { patch, fehler: f } = await vorarbeitSetzen(v, key, wert)
+    if (f) { toast('Konnte nicht speichern: ' + f); laden(); return }
+    aendere(v.id, patch as Partial<TagVideo>)
   }
-
   async function verschieben(v: TagVideo, datum: string) {
-    const fehler = await terminSetzen(v.id, datum)
-    if (fehler) { toast('Konnte nicht verschieben: ' + fehler); return }
-    setVideos((prev) => prev.map((x) => (x.id === v.id ? { ...x, scheduled_date: datum } : x)))
-    toast(`Verschoben auf ${wochentag(datum)}`)
+    const f = await terminSetzen(v.id, datum)
+    if (f) { toast('Konnte nicht verschieben: ' + f); return }
+    aendere(v.id, { scheduled_date: datum })
+    // Metricool weiss davon nichts -- ehrlich sagen
+    toast(d.uploads.some((u) => u.video_id === v.id && u.status === 'geplant') ? `Im CRM am ${kurzDatum(datum)}. In Metricool bitte auch verschieben.` : `Verschoben auf ${kurzDatum(datum)}`)
+  }
+  async function verteilen(kundeId: string, ids: string[]) {
+    if (verteilt) return
+    setVerteilt(kundeId)
+    let r: Awaited<ReturnType<typeof einplanen>>
+    try { r = await einplanen(kundeId, ids) }
+    catch (e) { toast('Konnte nicht verteilen: ' + ((e as Error)?.message || 'keine Verbindung')); laden(); return }
+    finally { setVerteilt(null) }
+    if (r.fehler) toast('Konnte nicht verteilen: ' + r.fehler)
+    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${kunden.get(kundeId)?.metricool_brand_id ? ' – jetzt noch in Metricool eintragen' : ''}` : 'Nichts zu verteilen')
+    laden()
   }
 
-  function zeile(v: TagVideo, zeigeDatum = false) {
+  // ---- Anzeige -------------------------------------------------------------
+  function zeile(v: TagVideo, e?: Eintrag, zeigeDatum = false) {
     return (
-      <PostZeile
-        key={v.id}
-        video={v}
-        frist={f(v)}
-        heuteIso={heuteIso}
-        zeigeDatum={zeigeDatum}
-        onOeffnen={() => navigate(`/client/${v.client_id}`)}
-            onKunde={() => navigate(`/client/${v.client_id}`)}
-            onVideo={() => navigate(`/client/${v.client_id}?video=${v.id}&open=1`)}
-        onPosten={() => posten(v)}
-        onLink={(feld, url) => link(v, feld, url)}
-        onVorarbeit={(key, wert) => vorarbeit(v, key, wert)}
-        onTermin={(d) => verschieben(v, d)}
-      />
+      <PostZeile key={v.id} video={v} frist={fristInfo(v, heuteIso, jetzt.zeit)} heuteIso={heuteIso} zeigeDatum={zeigeDatum}
+        stand={e ? { text: e.grund, ok: e.zustand !== 'offen' } : undefined}
+        onOeffnen={() => navigate(`/client/${v.client_id}`)} onKunde={() => navigate(`/client/${v.client_id}`)}
+        onVideo={() => navigate(`/client/${v.client_id}?video=${v.id}&open=1`)}
+        onPosten={() => posten(v)} onLink={(feld, url) => link(v, feld, url)} onVorarbeit={(key, wert) => vorarbeit(v, key, wert)} onTermin={(t) => verschieben(v, t)} />
     )
   }
-
-  const { brennt, linksFehlen, proTag, zahl } = einteilung
-  const tagListe = proTag.get(gewaehlt) ?? []
-  const monat = new Date(gewaehlt + 'T12:00:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
-  const tagTitel = gewaehlt === heuteIso ? 'Heute' : gewaehlt === morgenIso ? 'Morgen'
-    : new Date(gewaehlt + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+  // Bewusst eine Funktion, keine Komponente: sonst baut jedes Neuzeichnen (Uhr, Realtime)
+  // den Inhalt neu auf und ein halb eingetippter Link waere weg.
+  const gruppe = (k: string, I: LucideIcon, farbe: string, titel: string, satz: string, children: React.ReactNode) => (
+    <>
+      <button className="p-band" onClick={() => setBand(band === k ? null : k)} aria-expanded={band === k}>
+        <span className={`n-ic ${farbe}`}><I strokeWidth={2.2} /></span>
+        <span className="n-text"><strong>{titel}</strong><span>{satz}</span></span>
+        <ChevronDown className="n-chevron" style={{ transform: band === k ? 'rotate(180deg)' : undefined }} />
+      </button>
+      {band === k && <div className="n-gruppe" style={{ marginBottom: 12 }}>{children}</div>}
+    </>
+  )
+  const mal = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`
 
   return (
-    <>
-      <div className="h-datum">{monat}</div>
-      <h1 className="h-gruss">Plan</h1>
+    <div className="up">
+      <h1 className="up-lage">{loading ? 'Plan' : unbekannt ? 'Stand unbekannt.' : luecken.length === 0 ? 'Die nächsten zwei Wochen gehen von selbst raus.' : `${mal(luecken.length, 'Post ist', 'Posts sind')} noch nicht gesichert.`}</h1>
+      {!loading && luecken.length > 0 && <p className="up-satz">Der nächste: {luecken[0].titel}, {luecken[0].kunde.name}. {luecken[0].grund}.</p>}
+      {fehler && <div className="error-box" style={{ marginBottom: 14 }}>Konnte nicht laden: {fehler}</div>}
 
-      {loading ? (
-        <div className="n-leer">Lade …</div>
-      ) : (
-        <>
-          <div className="p-lage" role="list">
-            <button className={zahl('rot') ? 'rot' : 'null'} role="listitem" onClick={() => setBand(band === 'brennt' ? null : 'brennt')}><strong>{zahl('rot')}</strong><span>verpasst</span></button>
-            <button className={zahl('gelb') ? 'gelb' : 'null'} role="listitem" onClick={() => setAnsicht('3')}><strong>{zahl('gelb')}</strong><span>bald fällig</span></button>
-            <button className="gruen" role="listitem" onClick={() => setAnsicht('monat')}><strong>{zahl('gruen')}</strong><span>im Plan</span></button>
+      {d.ohneTag.length > 0 && gruppe('ohne', CalendarClock, 'glut', mal(d.ohneTag.length, 'fertiges Video ohne Tag', 'fertige Videos ohne Tag'), proKundeSatz(d.ohneTag.map((v) => v.clients?.name)),
+          <>
+          {jeKunde.map(([id, k]) => (
+            <div key={id} className="n-zeile" role="group">
+              <LogoFrame name={k.name} logoUrl={k.logo} className="a-logo" />
+              <span className="n-text"><span className="n-titel">{k.name}</span><span className="n-unter">{mal(k.ids.length, 'Video', 'Videos')} auf freie Tage legen</span></span>
+              <button className="n-tun stark" disabled={!!verteilt} onClick={() => verteilen(id, k.ids)}>{verteilt === id ? 'Moment …' : 'Verteilen'}</button>
+            </div>
+          ))}
+          </>)}
+      {verpasst.length > 0 && gruppe('brennt', Flame, 'rot', mal(verpasst.length, 'Post ist überfällig', 'Posts sind überfällig'), proKundeSatz(verpasst.map((v) => v.clients?.name)),
+          <>
+          {verpasst.map((v) => zeile(v, undefined, true))}
+          </>)}
+      {linksFehlen.length > 0 && gruppe('links', Link2, 'gelb', mal(linksFehlen.length, 'Post ohne Link', 'Posts ohne Link'), 'Ohne Link kommen keine Zahlen',
+          <>
+          {linksFehlen.map((v) => zeile(v, undefined, true))}
+          </>)}
+
+      <div className="up-zwei">
+        <section className="up-monat" aria-label="Monat">
+          <div className="up-kopf">
+            <button className="up-pfeil" onClick={() => setMonat(monatPlus(monat, -1))} aria-label="Vorheriger Monat"><ChevronLeft /></button>
+            <strong>{monatName(monat)}</strong>
+            <button className="up-pfeil" onClick={() => setMonat(monatPlus(monat, 1))} aria-label="Nächster Monat"><ChevronRight /></button>
           </div>
-
-          {brennt.length > 0 && (
-            <>
-              <button className="p-band" onClick={() => setBand(band === 'brennt' ? null : 'brennt')} aria-expanded={band === 'brennt'}>
-                <span className="n-ic rot"><Flame strokeWidth={2.2} /></span>
-                <span className="n-text">
-                  <strong>{brennt.length} {brennt.length === 1 ? 'Post hängt' : 'Posts hängen'} hinterher</strong>
-                  <span>{proKundeSatz(brennt.map((v) => v.clients?.name))}</span>
-                </span>
-                <ChevronDown className="n-chevron" style={{ transform: band === 'brennt' ? 'rotate(180deg)' : undefined }} />
-              </button>
-              {band === 'brennt' && nachKunde(brennt, (v) => v.clients?.name).map((g) => (
-                <div key={g.kunde} style={{ marginBottom: 10 }}>
-                  <div className="n-zwischen">{g.kunde} · {g.eintraege.length}</div>
-                  <div className="n-gruppe">{g.eintraege.map((v) => zeile(v, true))}</div>
-                </div>
-              ))}
-            </>
-          )}
-
-          {linksFehlen.length > 0 && (
-            <>
-              <button className="p-band" onClick={() => setBand(band === 'links' ? null : 'links')} aria-expanded={band === 'links'}>
-                <span className="n-ic gelb"><Link2 strokeWidth={2.2} /></span>
-                <span className="n-text">
-                  <strong>{linksFehlen.length} ohne Link</strong>
-                  <span>Ohne Link kommen keine Zahlen</span>
-                </span>
-                <ChevronDown className="n-chevron" style={{ transform: band === 'links' ? 'rotate(180deg)' : undefined }} />
-              </button>
-              {band === 'links' && <div className="n-gruppe" style={{ marginBottom: 10 }}>{linksFehlen.map((v) => zeile(v, true))}</div>}
-            </>
-          )}
-
-          <div className="n-segment" role="tablist" aria-label="Ansicht" style={{ marginTop: 6 }}>
-            <button className={ansicht === 'tag' ? 'on' : ''} onClick={() => setAnsicht('tag')}>Tag</button>
-            <button className={ansicht === '3' ? 'on' : ''} onClick={() => setAnsicht('3')}>3 Tage</button>
-            <button className={ansicht === 'woche' ? 'on' : ''} onClick={() => setAnsicht('woche')}>Woche</button>
-            <button className={ansicht === 'monat' ? 'on' : ''} onClick={() => setAnsicht('monat')}>Monat</button>
-          </div>
-
-          {ansicht === 'tag' && (
-            <>
-              <div className="pl-tagkopf">
-                <button className="pl-pfeil" onClick={() => setWahl(datumPlus(gewaehlt, -1))} disabled={gewaehlt <= heuteIso} aria-label="Vorheriger Tag"><ChevronLeft /></button>
-                <div className="pl-tagtitel">
-                  <strong>{tagTitel}</strong>
-                  <span>{tagListe.length ? `${tagListe.length} ${tagListe.length === 1 ? 'Post' : 'Posts'}` : 'nichts geplant'}</span>
-                </div>
-                <button className="pl-pfeil" onClick={() => setWahl(datumPlus(gewaehlt, 1))} aria-label="Nächster Tag"><ChevronRight /></button>
-              </div>
-              <div className="n-gruppe">
-                {tagListe.length === 0
-                  ? <div className="n-leer">An diesem Tag geht nichts raus.</div>
-                  : tagListe.map((v) => zeile(v))}
-              </div>
-            </>
-          )}
-
-          {(ansicht === '3' || ansicht === 'woche') && tageAb(ansicht === '3' ? 3 : 7).map((t) => {
-            const l = proTag.get(t) ?? []
-            const d = new Date(t + 'T12:00:00')
-            const titel = t === heuteIso ? 'Heute' : t === morgenIso ? 'Morgen' : d.toLocaleDateString('de-DE', { weekday: 'long' })
-            return (
-              <div key={t} className="pl-tag">
-                <button className="pl-tag-kopf" onClick={() => zeigeTag(t)} aria-label={`${titel} groß ansehen`}>
-                  <strong>{titel}</strong>
-                  <span>{d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</span>
-                  <em>{l.length ? `${l.length} ${l.length === 1 ? 'Post' : 'Posts'}` : 'frei'}</em>
-                  <ChevronRight className="n-chevron" />
+          <div className="up-kal">
+            {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => <span key={w} className="up-wt">{w}</span>)}
+            {raster.map((t) => {
+              const l = tage.get(t) ?? []
+              const f = tagFarbe(l)
+              const text = { gruen: 'alles gesichert', gelb: 'offen, ohne Vertrag', rot: 'nicht gesichert', leer: 'nichts geplant' }[f]
+              return (
+                <button key={t} onClick={() => setWahl(t)} aria-pressed={t === gewaehlt} aria-label={`${langerTag(t, heuteIso)}: ${l.length} Posts, ${text}`}
+                  className={`up-tag ${f} ${t.startsWith(monat) ? '' : 'aussen'} ${t === heuteIso ? 'heute' : ''} ${t === gewaehlt ? 'gewaehlt' : ''} ${t < heuteIso ? 'vorbei' : ''}`}>
+                  <span className="up-zahl">{Number(t.slice(8))}</span>
+                  <span className="up-punkte">
+                    {l.slice(0, 4).map((e) => <i key={e.key} className={e.zustand} style={{ background: e.zustand === 'offen' ? undefined : e.kunde.brand_color ?? undefined }} />)}
+                    {l.length > 4 && <em>+{l.length - 4}</em>}
+                  </span>
                 </button>
-                {l.length > 0 && <div className="n-gruppe">{l.map((v) => zeile(v))}</div>}
+              )
+            })}
+          </div>
+          <p className="up-fuss">
+            <span><i className="gruen" />gepostet oder in Metricool geplant</span><span><i className="rot" />nicht gesichert</span><span><i className="gelb" />offen, ohne Vertrag</span>
+          </p>
+          {d.stand && <p className="up-stand">Stand von Metricool: {new Date(d.stand).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} Uhr</p>}
+        </section>
+
+        <section className="up-tage" aria-label="Posts">
+          {wahl && wahl !== heuteIso && <button className="up-zurueck" onClick={() => { setWahl(null); setMonat(heuteIso.slice(0, 7)) }}><ChevronLeft size={17} />Zurück zu heute</button>}
+          {zeigeTage.map((t) => {
+            const l = tage.get(t) ?? []
+            return (
+              <div key={t} className="up-block">
+                <h2>{langerTag(t, heuteIso)}</h2>
+                {l.length === 0 ? <p className="up-leer">{loading ? 'Lade …' : unbekannt ? 'Nicht geladen' : 'Nichts geplant'}</p> : (
+                  <div className="n-gruppe">
+                    {l.map((e) => {
+                      const v = e.videoId ? video.get(e.videoId) : undefined
+                      return v ? zeile(v, e) : (
+                        <div key={e.key} className="n-zeile" role="group">
+                          <LogoFrame name={e.kunde.name} logoUrl={e.kunde.logo_url ?? null} className="a-logo" />
+                          <span className="n-text"><span className="n-titel">{e.titel}</span><span className="n-unter">{e.kunde.name}</span><span className={`n-grund ${e.zustand === 'offen' ? 'rot' : ''}`}>{e.grund}</span></span>
+                          {e.uhrzeit && <span className="n-zeit">{e.uhrzeit.slice(0, 5)}</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )
           })}
-
-          {ansicht === 'monat' && (() => {
-            const wochen = monatsKalender(monatKey, videos as never[])
-            const kurz = (n?: string | null) => (n ?? '?').split(/[\s&]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
-            return (
-              <>
-                <div className="pl-tagkopf">
-                  <button className="pl-pfeil" onClick={() => setMonatKey(monatPlus(monatKey, -1))} disabled={monatKey <= heuteIso.slice(0, 7)} aria-label="Vorheriger Monat"><ChevronLeft /></button>
-                  <div className="pl-tagtitel"><strong>{monatName(monatKey)}</strong><span>Tag antippen zum Vergrößern</span></div>
-                  <button className="pl-pfeil" onClick={() => setMonatKey(monatPlus(monatKey, 1))} aria-label="Nächster Monat"><ChevronRight /></button>
-                </div>
-                <div className="m-kal">
-                  {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => <span key={w} className="m-kal-kopf">{w}</span>)}
-                  {wochen.flat().map((tag) => {
-                    const vorbei = tag.datum < heuteIso
-                    const l = proTag.get(tag.datum) ?? []
-                    return (
-                      <button key={tag.datum} disabled={vorbei} onClick={() => zeigeTag(tag.datum)}
-                        className={`m-kal-tag ${tag.imMonat && !vorbei ? '' : 'aussen'} ${tag.datum === heuteIso ? 'heute' : ''}`}>
-                        <span className="m-kal-zahl">{Number(tag.datum.slice(8))}</span>
-                        <span className="m-kal-inhalt">
-                          {l.slice(0, 3).map((v) => {
-                            const a = v.status === 'posted' ? 'gepostet' : f(v).ampel === 'rot' ? 'rot' : ''
-                            return <i key={v.id} className={a}>{kurz(v.clients?.name)}</i>
-                          })}
-                          {l.length > 3 && <i className="mehr">+{l.length - 3}</i>}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </>
-            )
-          })()}
-
-          {pausiert.length > 0 && (
-            <p className="p-fuss">Pausiert und hier ausgeblendet: {pausiert.join(', ')}.</p>
-          )}
-          {ohneTermin > 0 && (
-            <p className="p-fuss">{ohneTermin} {ohneTermin === 1 ? 'Video hat' : 'Videos haben'} noch keinen Posting-Tag.</p>
-          )}
-          <p className="p-fuss">Die App verfolgt nur noch gepostet oder nicht gepostet. Drehen, Schneiden und Einplanen macht ihr selbst.</p>
-        </>
-      )}
-    </>
+        </section>
+      </div>
+    </div>
   )
 }

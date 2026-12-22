@@ -40,22 +40,21 @@ export interface Bereich {
 }
 
 /** Was in den vier Raeumen (lib/raeume.ts) als Reiter steht -- "Mehr" zeigt es nicht nochmal. */
-export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/produktion', '/upload', '/schnitt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
+export const HAUPT_PFADE = ['/', '/kalender', '/plan', '/kunden', '/monate', '/leads', '/produktion', '/schnitt', '/lexikon', '/umsatz', '/rechnungen', '/finanzen', '/analyse']
 
 export const BEREICHE: Bereich[] = [
   { key: 'alltag', label: 'Alltag', zweck: 'Was heute und diese Woche dran ist',
     seiten: [
       { to: '/', label: 'Heute', was: 'Dein Tag: was jetzt dran ist, abhaken und weiter', end: true, suche: ['start', 'übersicht', 'fokus'] },
-      { to: '/pilot', label: 'Pilot', was: 'Das CRM denkt mit: was fehlt, bevor es brennt — je Kunde mit einem Knopf', suche: ['pilot', 'autopilot', 'empfehlung', 'vorschlag', 'prognose', 'lage', 'einplanen'], archiv: true },
-      { to: '/plan', label: 'Plan', was: 'Was wann rausgeht — die Seite, die der Kunde sieht', suche: ['posting', 'posts', 'kalender'] },
-      { to: '/upload', label: 'Upload-Kalender', was: 'Monat auf einen Blick: grün = alles gepostet oder bei Metricool eingeplant, rot = da fehlt noch was', suche: ['upload', 'metricool', 'eingeplant', 'grün', 'rot', 'monat'] },
+      { to: '/automatik', label: 'Automatik', was: 'Was von selbst läuft, was steht, und was bald fehlt', suche: ['pilot', 'autopilot', 'empfehlung', 'vorschlag', 'prognose', 'lage', 'einplanen', 'status', 'system', 'läuft', 'abgleich', 'apify'] },
+      { to: '/plan', label: 'Plan', was: 'Geht alles raus? Monat in Grün und Rot, dazu die nächsten Tage', suche: ['posting', 'posts', 'kalender', 'upload', 'metricool', 'eingeplant', 'grün', 'rot', 'monat'] },
       { to: '/kalender', label: 'Kalender', was: 'Gemeinsamer Kalender: Fassie, Lion, Agentur — wer wann frei ist', suche: ['termine', 'woche', 'drehtag'] },
       { to: '/aufgaben', label: 'Aufgaben', was: 'Offene To-dos, Erinnerungen und wer was macht', suche: ['todo', 'erinnerung', 'tasks'] },
       { to: '/zentrale', label: 'Zentrale', was: 'Was du per Knopf am iPhone gesagt hast – und was daraufhin erledigt wurde', suche: ['zentrale', 'sprache', 'knopf', 'action', 'kurzbefehl', 'verlauf', 'sprachnachricht'] },
       { to: '/tv', label: 'Fernseher', was: 'Die Wand-Ansicht: Heute, Produktion, Woche und Zahlen im Wechsel – ohne Menü', suche: ['tv', 'fernseher', 'wand', 'leitstand', 'monitor'] },
       { to: '/chat', label: 'Chat', was: 'Team-Chat mit Lion und Claude, Aufgaben direkt zuweisen', suche: ['nachrichten', 'anstupsen', 'claude'], archiv: true },
     ] },
-  { key: 'produktion', label: 'Produktion', zweck: 'Backstube, Videoideen und Formate',
+  { key: 'produktion', label: 'Produktion', zweck: 'Drehtage, Schnitt, Videoideen und Formate',
     seiten: [
       { to: '/produktion', label: 'Produktion', was: 'Drehtage, Skripte und jedes Video in seiner Stufe – von der Idee bis gepostet', suche: ['produktion', 'pipeline', 'drehtag', 'dreh', 'skript', 'stufe', 'board', 'engpass'] },
       { to: '/schnitt', label: 'Schnitt', was: 'Alle offenen Videos nach Kunde und Deadline – Vorschau ansehen, sekundengenau korrigieren, freigeben', suche: ['schnitt', 'korrektur', 'vorschau', 'freigabe', 'player', 'anmerkung', 'deadline'] },
@@ -90,12 +89,12 @@ export const BEREICHE: Bereich[] = [
     seiten: [
       { to: '/zeiten', label: 'Zeiterfassung', was: 'In welchem Job steckt wie viel Zeit – und was kommt dabei raus', suche: ['zeit', 'zeiterfassung', 'stempeln', 'stunden', 'job', 'rolle', 'stoppuhr'] },
       { to: '/team', label: 'Team', was: 'Mitglieder, wer welche Bereiche sieht, Kalender aufs Handy', suche: ['mitglieder', 'lion', 'bereiche'] },
-      { to: '/anleitung', label: 'Anleitung', was: 'Wie das CRM gedacht ist: Backstube, Pilot, Tagesablauf — zum Nachlesen und für neue Leute', suche: ['anleitung', 'tutorial', 'hilfe', 'erklärung', 'wie funktioniert', 'handbuch'], archiv: true },
+      { to: '/anleitung', label: 'Anleitung', was: 'Der feste Ablauf: was ihr macht und was von selbst läuft – zum Nachlesen und für neue Leute', suche: ['anleitung', 'tutorial', 'hilfe', 'erklärung', 'wie funktioniert', 'handbuch'] },
       { to: '/postfach', label: 'Postfach', was: 'Agentur-Mails lesen und beantworten', suche: ['mail', 'e-mail', 'zoho'], archiv: true },
     ] },
   { key: 'system', label: 'System', zweck: 'Einstellungen und Papierkorb',
     seiten: [
-      { to: '/einstellungen', label: 'Einstellungen', was: 'Pakete, Caption-Vorgabe, Verbindungen, Systemstatus', suche: ['firma', 'pakete', 'passwort', 'bank', 'zoho', 'kategorien'] },
+      { to: '/einstellungen', label: 'Einstellungen', was: 'Pakete, Caption-Vorgabe, Verbindungen, Nutzung', suche: ['firma', 'pakete', 'passwort', 'bank', 'zoho', 'kategorien'] },
       { to: '/papierkorb', label: 'Papierkorb', was: 'Gelöschtes wiederherstellen', suche: ['gelöscht', 'wiederherstellen', 'trash'] },
     ] },
 ]

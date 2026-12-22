@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import { dateRelative } from '../lib/format'
 import type { Task } from '../lib/types'
 import { AssigneeChips } from './Assignee'
@@ -9,51 +10,33 @@ export interface TaskRow extends Task {
   leads?: { name: string } | null
 }
 
-// Eine Aufgaben-Zeile — identisch auf Startseite und Aufgabenseite.
-export default function TaskItem({
-  t,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
+// Eine Aufgabe: Kreis zum Abhaken, Titel, darunter nur, was man wissen muss.
+export default function TaskItem({ t, onToggle, onEdit, ohneDatum }: {
   t: TaskRow
   onToggle: () => void
   onEdit: () => void
-  onDelete?: () => void
+  /** Steht schon in der Ueberschrift */
+  ohneDatum?: boolean
 }) {
   const { byId } = useCategories()
-  const cat = byId(t.category)
   const prio = prioById(t.priority)
-  const barColor = prio?.color ?? cat?.color
   const due = t.due_date ? dateRelative(t.due_date) : null
-  const time = t.due_time ? t.due_time.slice(0, 5) : null
-  const linked = t.clients?.name || t.leads?.name
+  const meta = [t.due_time ? `${t.due_time.slice(0, 5)} Uhr` : null, t.clients?.name ?? t.leads?.name, byId(t.category)?.name].filter(Boolean).join(', ')
   return (
-    <div className="task-item" style={barColor ? { borderLeft: `3px solid ${barColor}` } : undefined}>
-      <button className={`task-check ${t.done ? 'on' : ''}`} onClick={onToggle} aria-label="erledigt umschalten">
-        {t.done ? '' : ''}
+    <div className={`au-zeile ${t.done ? 'fertig' : ''}`}>
+      <button className={`au-kreis ${(t.priority ?? 0) >= 2 ? 'wichtig' : ''}`} onClick={onToggle} aria-pressed={t.done} aria-label={t.done ? `${t.title} wieder öffnen` : `${t.title} abhaken`}>
+        <i>{t.done && <Check strokeWidth={3} />}</i>
       </button>
-      <div className="task-body" onClick={onEdit}>
-        <div className={`task-title ${t.done ? 'strike' : ''}`}>{t.title}</div>
-        <div className="task-meta">
-          {due && (
-            <span className={`task-due ${due.overdue ? 'overdue' : due.soon ? 'soon' : ''}`}>
-              {due.overdue ? '' : ''}
-              {due.text}
-            </span>
-          )}
-          {time && <span className="task-time">{time} Uhr</span>}
-          {prio && <span className="cat-tag" style={{ background: prio.color }}>{prio.label}</span>}
-          {cat && <span className="cat-tag" style={{ background: cat.color }}>{cat.name}</span>}
-          {linked && <span className="chip">{t.clients?.name ? '' : ''}{linked}</span>}
-          <AssigneeChips ids={t.assignee_ids ?? []} />
-        </div>
-      </div>
-      {onDelete && (
-        <button className="btn btn-sm btn-danger hide-mobile" onClick={onDelete} title="löschen">
-          
-        </button>
-      )}
+      <button className="au-text" onClick={onEdit}>
+        <strong>{t.title}</strong>
+        {(meta || (due && (!ohneDatum || due.overdue)) || prio) && (
+          <small>
+            {due && (!ohneDatum || due.overdue) && !t.done && <b className={due.overdue ? 'rot' : ''}>{due.text}</b>}
+            {meta && <span>{meta}</span>}
+          </small>
+        )}
+      </button>
+      <AssigneeChips ids={t.assignee_ids ?? []} />
     </div>
   )
 }

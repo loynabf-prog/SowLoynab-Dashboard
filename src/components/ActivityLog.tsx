@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
+import { CalendarDays, Mail, Phone, StickyNote, Trash2, type LucideIcon } from 'lucide-react'
+import { useToast } from '../context/ToastContext'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import type { Activity } from '../lib/types'
 
-const KINDS: { value: string; label: string; icon: string }[] = [
-  { value: 'note', label: 'Notiz', icon: '' },
-  { value: 'call', label: 'Anruf', icon: '' },
-  { value: 'email', label: 'E-Mail', icon: '' },
-  { value: 'meeting', label: 'Termin', icon: '' },
+const KINDS: { value: string; label: string; icon: LucideIcon }[] = [
+  { value: 'note', label: 'Notiz', icon: StickyNote },
+  { value: 'call', label: 'Anruf', icon: Phone },
+  { value: 'email', label: 'E-Mail', icon: Mail },
+  { value: 'meeting', label: 'Termin', icon: CalendarDays },
 ]
 
-function iconFor(kind: string) {
-  return KINDS.find((k) => k.value === kind)?.icon ?? ''
+function Symbol({ kind }: { kind: string }) {
+  const I = KINDS.find((k) => k.value === kind)?.icon ?? StickyNote
+  return <I size={17} strokeWidth={2.1} aria-hidden />
 }
 
 interface Props {
@@ -21,10 +24,12 @@ interface Props {
 
 export default function ActivityLog({ clientId, leadId }: Props) {
   const { user } = useAuth()
+  const { toast } = useToast()
   const [items, setItems] = useState<Activity[]>([])
   const [body, setBody] = useState('')
   const [kind, setKind] = useState('note')
   const [busy, setBusy] = useState(false)
+  const [sicher, setSicher] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     let q = supabase.from('activities').select('*').order('created_at', { ascending: false })
@@ -56,9 +61,13 @@ export default function ActivityLog({ clientId, leadId }: Props) {
     }
   }
 
+  // Loeschen ist hier endgueltig (kein Papierkorb) -- deshalb zweimal tippen
   async function remove(id: string) {
-    setItems((prev) => prev.filter((a) => a.id !== id))
-    await supabase.from('activities').delete().eq('id', id)
+    if (sicher !== id) { setSicher(id); return }
+    setSicher(null)
+    const { error } = await supabase.from('activities').delete().eq('id', id)
+    if (error) toast('Konnte nicht löschen: ' + error.message)
+    else setItems((prev) => prev.filter((a) => a.id !== id))
   }
 
   return (
@@ -87,7 +96,7 @@ export default function ActivityLog({ clientId, leadId }: Props) {
         <div className="activity-list">
           {items.map((a) => (
             <div className="activity-item" key={a.id}>
-              <span className="activity-icon">{iconFor(a.kind)}</span>
+              <span className="activity-icon"><Symbol kind={a.kind} /></span>
               <div className="activity-body">
                 <div>{a.body}</div>
                 <div className="activity-date">
@@ -99,8 +108,8 @@ export default function ActivityLog({ clientId, leadId }: Props) {
                   })}
                 </div>
               </div>
-              <button className="activity-del" onClick={() => remove(a.id)} title="loeschen">
-                
+              <button className={`activity-del ${sicher === a.id ? 'sicher' : ''}`} onClick={() => remove(a.id)} onBlur={() => setSicher(null)} aria-label={sicher === a.id ? 'Endgültig löschen' : 'Eintrag löschen'}>
+                {sicher === a.id ? 'Löschen' : <Trash2 size={16} />}
               </button>
             </div>
           ))}

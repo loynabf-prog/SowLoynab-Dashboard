@@ -35,7 +35,7 @@ export default function LexwareStand({ style }: { style?: CSSProperties }) {
   const alt = Date.now() - new Date(s.last_ok).getTime() > 6 * 60 * 60 * 1000
   return (
     <p className="p-fuss" style={{ margin: '4px 0 12px', opacity: 0.75, ...style }}>
-      {fehler ? '⚠︎ ' : ''}Zahlungen laut Lexware, Stand {wann(s.last_ok)}
+      Zahlungen laut Lexware, Stand {wann(s.last_ok)}
       {fehler ? ' · letzter Abgleich fehlgeschlagen' : alt ? ' · Abgleich überfällig' : ''}
     </p>
   )

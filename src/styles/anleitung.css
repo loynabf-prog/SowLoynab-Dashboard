@@ -1,0 +1,16 @@
+/* Anleitung: der feste Ablauf (22.12.2026) */
+.al h1 { margin: 6px 0 10px; font-size: clamp(28px, 7.4vw, 38px); line-height: 1.08; letter-spacing: -0.028em; }
+.al-vor { max-width: 60ch; margin: 0 0 22px; font-size: 17px; line-height: 1.45; color: var(--text-muted); }
+.al-ablauf { list-style: none; margin: 0 0 28px; padding: 0; border-radius: 20px; overflow: hidden; background: var(--bg-card); }
+.al-ablauf li { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.25fr) 150px; gap: 6px 22px; align-items: baseline; padding: 17px 18px; }
+.al-ablauf li + li { box-shadow: inset 0 .5px 0 var(--sep); }
+.al-ablauf h2 { margin: 0; font-size: 18px; letter-spacing: -0.015em; }
+.al-ablauf p { margin: 0; font-size: 15px; line-height: 1.45; }
+.al-ablauf p b { display: block; font-size: 13.5px; font-weight: 600; color: var(--akzent-tief); }
+.al-ablauf p + p { color: var(--text-muted); }
+.al-ablauf a { font-size: 15px; font-weight: 600; color: var(--akzent-tief); white-space: nowrap; justify-self: end; }
+.al-zwei { margin: 0 0 10px; font-size: 20px; letter-spacing: -0.02em; }
+.al-wissen { margin: 0; padding: 0; list-style: none; max-width: 68ch; }
+.al-wissen li { padding: 9px 0; font-size: 15.5px; line-height: 1.45; color: var(--text-muted); }
+.al-wissen b { color: var(--text); }
+@media (max-width: 900px) { .al-ablauf li { grid-template-columns: 1fr; gap: 8px; } .al-ablauf a { justify-self: start; min-height: 32px; display: inline-flex; align-items: center; } }

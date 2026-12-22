@@ -1,0 +1,22 @@
+/* Rechnungen (22.12.2026): erst die Handgriffe, dann die Liste. */
+.re { max-width: 720px; }
+.re h1 { margin: 8px 2px 4px; font-size: 30px; line-height: 1.12; font-weight: 700; letter-spacing: -0.028em; font-variant-numeric: tabular-nums; }
+.re-karte { margin-bottom: 14px; padding: 18px; border-radius: 20px; background: var(--bg-card); }
+.re-kopf { display: flex; justify-content: space-between; gap: 12px; font-size: 19px; letter-spacing: -0.016em; }
+.re-kopf b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.re-rot { margin: 2px 0 12px; font-size: 14.5px; color: var(--rot); font-weight: 550; }
+.re-text { margin: 0 0 14px; padding: 13px 15px; border-radius: 14px; background: var(--bg-sunken); font-size: 15px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+.re-karte .btn { min-height: 44px; }
+.re-gruppe { margin: 0 0 22px; }
+.re-gruppe h2 { margin: 0 4px 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.re-liste { border-radius: 18px; overflow: hidden; background: var(--bg-card); }
+.re-zeile { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; color: inherit; text-decoration: none; }
+.re-zeile + .re-zeile { box-shadow: inset 0 .5px 0 var(--sep); }
+.re-zeile > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.re-zeile strong { font-size: 15.5px; font-weight: 600; }
+.re-zeile small { font-size: 13.5px; color: var(--text-muted); }
+.re-zeile b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.re-zeile svg { flex: none; color: var(--text-dim); }
+a.re-zeile:hover { background: var(--bg-card-hover); }
+a.re-zeile:focus-visible { outline: 2px solid var(--akzent); outline-offset: -2px; }
+.re-fuss { margin: 9px 6px 0; font-size: 13.5px; line-height: 1.4; color: var(--text-muted); }
