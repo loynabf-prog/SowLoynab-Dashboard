@@ -38,7 +38,7 @@ export const RAEUME: Raum[] = [
       { to: '/kunden', label: 'Kunden' },
       { to: '/monate', label: 'Monate' },
       { to: '/leads', label: 'Pipeline' },
-    ], auch: ['/client/', '/brand', '/termine'] },
+    ], auch: ['/client/', '/termine'] },
   { key: 'werkstatt', label: 'Videos', icon: Clapperboard,
     // 22.12.2026: Schnitt zuerst -- dort passiert ueber 90 % der Arbeit. Die alte
     // Seite "Videos" (/ofen) liegt im Archiv unter "Mehr"; die Stufen zeigt Produktion.

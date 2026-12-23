@@ -47,7 +47,7 @@ export default function Automatik({ demo }: { demo?: AutomatikDemo } = {}) {
   // Ohne "wer bin ich" gibt es kein "Meine"
   const nur = memberId ? wer : 'alle'
   const liste = useMemo(() => (!pilot ? [] : nur === 'meine' ? meine(pilot.empfehlungen, memberId) : pilot.empfehlungen), [pilot, nur, memberId])
-  const lagen = useMemo(() => (pilot?.lagen ?? []).filter((l) => l.kunde.client_type !== 'eigen'), [pilot])
+  const lagen = useMemo(() => pilot?.lagen ?? [], [pilot])
 
   return (
     <div className="page at">

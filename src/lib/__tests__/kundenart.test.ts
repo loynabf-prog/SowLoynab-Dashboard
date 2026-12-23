@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ARTEN, KUNDEN_ARTEN, artInfo, artVon, istAktiv, rangVon } from '../kundenart'
+import { ARTEN, artInfo, artVon, istAktiv, rangVon } from '../kundenart'
 
 describe('artVon', () => {
   it('erkennt alle drei Arten', () => {
@@ -25,9 +25,6 @@ describe('istAktiv', () => {
 describe('ARTEN', () => {
   it('hat vier Eintraege in der Reihenfolge der Wichtigkeit', () => {
     expect(ARTEN.map((a) => a.key)).toEqual(['zahlend', 'eigen', 'referenz', 'passiv'])
-  })
-  it('Kundenliste ohne Personal Brand', () => {
-    expect(KUNDEN_ARTEN.map((a) => a.key)).toEqual(['zahlend', 'referenz', 'passiv'])
   })
   it('Rang: zahlend vor eigen vor Ehrenamt; Unbekanntes zaehlt als zahlend', () => {
     expect(rangVon('zahlend')).toBeLessThan(rangVon('eigen'))

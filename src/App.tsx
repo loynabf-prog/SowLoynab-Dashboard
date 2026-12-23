@@ -36,7 +36,6 @@ import Dokumente from './pages/Dokumente'
 import Zeiten from './pages/Zeiten'
 import SchnittListe from './pages/SchnittListe'
 import SchnittRaum from './pages/SchnittRaum'
-import PersonalBrand from './pages/PersonalBrand'
 import ContractSign from './pages/ContractSign'
 import KundenFreigabe from './pages/KundenFreigabe'
 import Layout from './components/Layout'
@@ -96,7 +95,7 @@ export default function App() {
         <Route path="/umsatz" element={<Umsatz />} />
         <Route path="/" element={<Overview />} />
         <Route path="/kunden" element={<Dashboard />} />
-        <Route path="/brand" element={<PersonalBrand />} />
+        <Route path="/brand" element={<Navigate to="/kunden" replace />} />
         <Route path="/uebersicht" element={<Navigate to="/" replace />} />
         <Route path="/client/:id" element={<ClientPage />} />
         <Route path="/leads" element={<Leads />} />

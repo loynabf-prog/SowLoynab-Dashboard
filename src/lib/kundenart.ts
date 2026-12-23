@@ -1,7 +1,7 @@
 // Wofuer arbeiten wir hier eigentlich? Getrennt von der Frage, ob gerade
 // Arbeit anliegt (das rechnet kundenrang.ts aus).
-// 'eigen' = unsere Personal Brand (Agentur-Account + private Accounts):
-// eigener Bereich, nicht in der Kundenliste, keine Einnahmen.
+// 'eigen' = unsere eigenen Accounts (Agentur, Fassie privat). Seit 23.12.2026
+// ganz normale Kunden mit denselben Regeln -- nur ohne Rechnung und Vertrag.
 export type Kundenart = 'zahlend' | 'eigen' | 'referenz' | 'passiv'
 
 export interface ArtInfo {
@@ -14,7 +14,7 @@ export interface ArtInfo {
 
 export const ARTEN: ArtInfo[] = [
   { key: 'zahlend',  titel: 'Zahlende Kunden',        kurz: 'Zahlend',  icon: '', hinweis: 'Bringt Umsatz — hat Vorrang' },
-  { key: 'eigen',    titel: 'Personal Brand',         kurz: 'Eigen',    icon: '', hinweis: 'Unsere eigenen Accounts — eigener Bereich, nicht in der Kundenliste' },
+  { key: 'eigen',    titel: 'Eigene Accounts',        kurz: 'Eigen',    icon: '', hinweis: 'Unsere eigenen Accounts — wie Kunden, nur ohne Rechnung' },
   { key: 'referenz', titel: 'Ehrenamt & Referenzen',  kurz: 'Referenz', icon: '', hinweis: 'Ohne Honorar, für Portfolio oder gute Sache' },
   { key: 'passiv',   titel: 'Passiv',                 kurz: 'Passiv',   icon: '', hinweis: 'Abgeschlossen oder pausiert' },
 ]
@@ -35,14 +35,11 @@ export function istAktiv(art: Kundenart): boolean {
 }
 
 /**
- * Prioritaet (kleiner = wichtiger): zahlende Kunden vor unserer Personal
- * Brand vor Ehrenamt/Referenz. Am Ende halten wir uns an alles -- aber wenn
+ * Prioritaet (kleiner = wichtiger): zahlende Kunden vor unseren eigenen
+ * Accounts vor Ehrenamt/Referenz. Am Ende halten wir uns an alles -- aber wenn
  * zwei Dinge gleichzeitig brennen, kommt das vertraglich Versprochene zuerst.
  */
 export const RANG: Record<Kundenart, number> = { zahlend: 0, eigen: 1, referenz: 2, passiv: 3 }
 export function rangVon(wert: string | null | undefined): number {
   return RANG[artVon(wert)]
 }
-
-/** Arten, die in der normalen Kundenliste stehen (Personal Brand hat einen eigenen Bereich). */
-export const KUNDEN_ARTEN: ArtInfo[] = ARTEN.filter((a) => a.key !== 'eigen')

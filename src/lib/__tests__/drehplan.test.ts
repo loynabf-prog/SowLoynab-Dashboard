@@ -30,8 +30,9 @@ describe('freieFenster', () => {
 
 describe('drehVorschlaege', () => {
   it('nur wer wirklich einen Dreh braucht, jeder an einem anderen Tag', () => {
-    const v = drehVorschlaege([l('a', 10), l('b', 8), l('wenig', 2), l('pause', 9, {}, { pausiert: true }), l('hat', 9, { naechster_drehtag: '2027-01-20' }), l('wir', 9, { client_type: 'eigen' })], [], tag)
-    expect(v.map((x) => x.clientId)).toEqual(['a', 'b'])
+    const v = drehVorschlaege([l('a', 10), l('b', 8), l('wenig', 2), l('pause', 9, {}, { pausiert: true }), l('hat', 9, { naechster_drehtag: '2027-01-20' }), l('wir', 7, { client_type: 'eigen' })], [], tag)
+    // eigene Accounts zaehlen seit 23.12.2026 wie jeder Kunde
+    expect(v.map((x) => x.clientId)).toEqual(['a', 'b', 'wir'])
     expect(v[0].tage[0].datum).toBe('2027-01-08')
     expect(v[1].tage[0].datum).not.toBe(v[0].tage[0].datum)
     expect(v[0].tage).toHaveLength(3)

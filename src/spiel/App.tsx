@@ -421,7 +421,7 @@ function FollowerKarte({ f, onMehr }: { f: FollowerStand; onMehr?: () => void })
   const gesamt = useZaehler(f.gesamt)
   return (
     <section className="sp-karte sp-follower" onClick={onMehr} role={onMehr ? 'button' : undefined}>
-      <div className="sp-karte-kopf"><Users strokeWidth={2.2} /><strong>Personal Brand</strong><span className="sp-xp-tag">+{XP.je1000Follower.toLocaleString('de-DE')} je 1.000</span></div>
+      <div className="sp-karte-kopf"><Users strokeWidth={2.2} /><strong>Follower Agentur</strong><span className="sp-xp-tag">+{XP.je1000Follower.toLocaleString('de-DE')} je 1.000</span></div>
       <div className="sp-follower-zeile">
         <strong>{Math.round(gesamt).toLocaleString('de-DE')}</strong>
         <span>Follower · nächste Marke <b>{f.naechste.toLocaleString('de-DE')}</b></span>

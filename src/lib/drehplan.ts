@@ -61,7 +61,7 @@ export function freieFenster(termine: DTermin[], ab: string, tage: number): Zeit
 export function drehVorschlaege(lagen: KundenLage[], termine: DTermin[], tag: string): DrehVorschlag[] {
   const hatDreh = new Set(termine.filter((t) => (t.kind === 'dreh' || t.kategorie === 'dreh') && t.starts_on >= tag && t.client_id).map((t) => t.client_id))
   const wer = lagen
-    .filter((l) => !l.pausiert && l.kunde.client_type !== 'eigen' && l.fehlt >= AB_VIDEOS && !l.kunde.naechster_drehtag && !hatDreh.has(l.kunde.client_id))
+    .filter((l) => !l.pausiert && l.fehlt >= AB_VIDEOS && !l.kunde.naechster_drehtag && !hatDreh.has(l.kunde.client_id))
     // Wer am duennsten versorgt ist, bekommt den fruehesten Tag
     .sort((a, b) => a.vorrat / Math.max(1, a.bedarf) - b.vorrat / Math.max(1, b.bedarf) || b.fehlt - a.fehlt)
   const frei = freieFenster(termine, datumPlus(tag, VORLAUF), 35)

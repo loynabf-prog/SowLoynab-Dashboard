@@ -1085,27 +1085,6 @@ a.n-zeile { text-decoration: none; }
 .h-freigabe:empty { display: none; }
 .h-freigabe .fg-karte { margin-bottom: 18px; }
 
-/* Personal Brand */
-.pb-banner { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin: 0 0 18px; border-radius: var(--radius, 16px); background: var(--bg-card, #fff); color: inherit; text-decoration: none; }
-.pb-banner-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--glut, #ff6a00); color: #fff; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.pb-banner-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.pb-banner-text span { font-size: 13px; color: var(--text-muted, #6e6e73); }
-.pb-balken { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-2, #f2f2f7); overflow: hidden; }
-.pb-balken i { display: block; height: 100%; background: var(--glut, #ff6a00); border-radius: 4px; }
-.pb-punkt { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-.pb-rot { color: var(--rot, #ff3b30); font-weight: 600; font-size: 13px; }
-.pb-knoepfe { display: flex; gap: 10px; margin: 12px 0 0; }
-.pb-knoepfe .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; }
-.pb-knoepfe svg { width: 18px; height: 18px; }
-.pb-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-.pb-account { background: var(--bg-card, #fff); border-radius: var(--radius, 16px); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.pb-account-kopf { display: flex; align-items: center; gap: 8px; font-size: 17px; }
-.pb-handles { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
-.pb-handles a { color: var(--blau, #0a84ff); text-decoration: none; }
-.pb-fehlt { align-self: flex-start; border: none; background: none; padding: 0; color: var(--gelb, #ff9f0a); font: inherit; font-size: 13px; cursor: pointer; }
-.pb-werte { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.pb-werte span { display: flex; flex-direction: column; font-size: 11px; color: var(--text-muted, #6e6e73); }
-.pb-werte b { font-size: 17px; color: var(--text, #1d1d1f); font-variant-numeric: tabular-nums; }
 
 /* Pipeline (PipelineKarte) */
 .pl-karte { background: var(--bg-card, #fff); border-radius: var(--radius, 16px); margin: 0 0 18px; overflow: hidden; }
@@ -1300,7 +1279,7 @@ a.n-zeile { text-decoration: none; }
 .station.voll .station-name, .station.dran .station-name, .station.laeuft .station-name { color: var(--text); }
 .m-zahlen > div { border-radius: 20px; box-shadow: 0 0 0 1px var(--hair); padding: 14px; gap: 14px; }
 .m-zahlen b { font-size: 24px; letter-spacing: -.02em; }
-.vl-karte, .dm-block, .pb-account, .pl-karte, .fg-karte { box-shadow: 0 0 0 1px var(--hair); border-radius: 22px; }
+.vl-karte, .dm-block, .pl-karte, .fg-karte { box-shadow: 0 0 0 1px var(--hair); border-radius: 22px; }
 .kachel.aktiv { box-shadow: 0 0 0 1px var(--hair), 0 10px 28px -18px color-mix(in srgb, var(--c-glut) 60%, transparent); }
 .kachel-pfeil { align-self: flex-end; }
 .kachel { min-height: 96px; }
@@ -1334,14 +1313,6 @@ a.n-zeile { text-decoration: none; }
 .fg-bild { position: relative; width: 44px; height: 44px; flex: none; border-radius: 13px; overflow: hidden; background: var(--bg-sunken); display: inline-flex; align-items: center; justify-content: center; }
 .fg-bild img { width: 100%; height: 100%; object-fit: cover; }
 .fg-bild-play { position: absolute; right: 3px; bottom: 3px; width: 18px; height: 18px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; display: inline-flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-.pb-held { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; }
-.pb-held .h-gruss { margin: 0; }
-.pb-held-bild { width: 64px; height: 64px; border-radius: 19px; overflow: hidden; flex: none; background: var(--bg-sunken); box-shadow: 0 0 0 1px var(--hair), 0 12px 30px -16px rgba(0,0,0,.35); }
-.pb-held-bild img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pb-account-kopf { gap: 12px; }
-.pb-account-bild { width: 48px; height: 48px; border-radius: 15px; object-fit: cover; flex: none; box-shadow: 0 0 0 1px var(--hair); }
-.pb-account-bild.leer { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 18px; }
-.pb-punkt { border-radius: 4px; }
 .fg-zahl { background: var(--c-glut); }
 .fg-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .fg-umschalter { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--bg-sunken, #f0f0f2); }

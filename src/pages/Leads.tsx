@@ -585,7 +585,7 @@ function LeadModal({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }))
-  // Unsere Personal-Brand-Accounts: ueber welchen kam der Lead?
+  // Unsere eigenen Accounts: ueber welchen kam der Lead?
   const [eigeneKanaele, setEigeneKanaele] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     supabase.from('client_channels').select('id, name, sort, clients!inner(client_type, deleted_at)')

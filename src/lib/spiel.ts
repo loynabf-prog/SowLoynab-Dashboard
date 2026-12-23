@@ -32,7 +32,7 @@ export interface Level { nr: number; name: string; ab: number; satz: string; sch
 
 export const LEVEL: Level[] = [
   { nr: 0, name: 'Garage', ab: 0, satz: 'Zwei Leute, ein Handy, eine Idee.', schaltetFrei: null },
-  { nr: 1, name: 'Studio', ab: 3_000, satz: 'Die ersten Kunden zahlen. Es wird ernst.', schaltetFrei: 'Personal Brand' },
+  { nr: 1, name: 'Studio', ab: 3_000, satz: 'Die ersten Kunden zahlen. Es wird ernst.', schaltetFrei: 'Eigene Accounts' },
   { nr: 2, name: 'Agentur', ab: 8_000, satz: 'Ihr habt einen Namen in Münster.', schaltetFrei: 'Empfehlungsprogramm' },
   { nr: 3, name: 'Boutique', ab: 16_000, satz: 'Kunden kommen zu euch, nicht umgekehrt.', schaltetFrei: 'Neon-Schild' },
   { nr: 4, name: 'Haus', ab: 32_000, satz: 'Zu zweit reicht es nicht mehr.', schaltetFrei: 'Erster Mitarbeiter' },
@@ -324,7 +324,7 @@ export const AUSSTATTUNG: Ausstattung[] = [
   { key: 'pflanze', name: 'Monstera', tut: 'Steht einfach da. Wächst mit.', abLevel: 1, ziel: { art: 'crm', pfad: '/' } },
   { key: 'kasse', name: 'Kasse', tut: 'Umsatz: gestellt, bezahlt, offen — und die Monate.', abLevel: 2, ziel: { art: 'reiter', reiter: 'bilanz' } },
   { key: 'kaffee', name: 'Kaffeemaschine', tut: 'Der Kalender: Termine, Drehtage, Deadlines.', abLevel: 2, ziel: { art: 'crm', pfad: '/kalender' } },
-  { key: 'neon', name: 'Neon-Schild', tut: 'Die Personal Brand: eure eigenen Videos.', abLevel: 3, ziel: { art: 'crm', pfad: '/brand' } },
+  { key: 'neon', name: 'Neon-Schild', tut: 'Eure eigenen Accounts und Videos.', abLevel: 3, ziel: { art: 'crm', pfad: '/kunden' } },
   { key: 'pokale', name: 'Pokalregal', tut: 'Hits und Rekorde — Videos, die 2× besser liefen als sonst.', abLevel: 3, ziel: { art: 'reiter', reiter: 'bilanz' } },
   { key: 'sofa', name: 'Lounge', tut: 'Das Team.', abLevel: 4, ziel: { art: 'crm', pfad: '/team' } },
   { key: 'tisch2', name: 'Zweiter Schreibtisch', tut: 'Für den ersten Mitarbeiter.', abLevel: 4, ziel: { art: 'crm', pfad: '/team' } },
@@ -400,7 +400,7 @@ export function spielStand(e: SpielEingang): SpielStand {
   const eigene = gepostet.filter((v) => kundeVon.get(v.client_id)?.client_type === 'eigen')
   const kundenVideos = gepostet.length - eigene.length
   posten.push({ key: 'videos', label: 'Kundenvideos gepostet', anzahl: kundenVideos, xp: kundenVideos * XP.video })
-  posten.push({ key: 'eigene', label: 'Eigene Videos (Personal Brand)', anzahl: eigene.length, xp: eigene.length * XP.eigenesVideo })
+  posten.push({ key: 'eigene', label: 'Eigene Videos', anzahl: eigene.length, xp: eigene.length * XP.eigenesVideo })
 
   // --- Views ---------------------------------------------------------------------
   const viewsXpSumme = gepostet.reduce((s, v) => s + viewsXp(v.views), 0)
@@ -440,7 +440,7 @@ export function spielStand(e: SpielEingang): SpielStand {
 
   // --- Follower der Personal Brand ------------------------------------------
   const follower = followerStand(e.follower)
-  posten.push({ key: 'follower', label: 'Follower Personal Brand (je 1.000)', anzahl: follower.gesamt, xp: follower.marken * XP.je1000Follower })
+  posten.push({ key: 'follower', label: 'Follower Agentur (je 1.000)', anzahl: follower.gesamt, xp: follower.marken * XP.je1000Follower })
 
   // --- Streak ----------------------------------------------------------------
   const tage = new Set(gepostet.map((v) => tagVon(v.posted_at)).filter(Boolean) as string[])
@@ -585,7 +585,7 @@ export const ETAGEN: Etage[] = [
   { key: 'cafe', name: 'Café', satz: 'Hier fing alles an: ein Tisch, zwei Laptops.', farbe: '#6b4d3d', bedingung: { typ: 'immer' } },
   { key: 'backstube', name: 'Backstube', satz: 'Der Schnitt: hier werden die Videos gebacken.', farbe: '#7a4234', bedingung: { typ: 'level', wert: 1 } },
   { key: 'buero', name: 'Büro', satz: 'Das eigene Büro in Münster.', farbe: '#2f3d4f', bedingung: { typ: 'ziel', schluessel: 'buero' } },
-  { key: 'studio', name: 'Studio', satz: 'Die Personal Brand: eure eigenen Videos.', farbe: '#3d2f5c', bedingung: { typ: 'follower', wert: 2000 } },
+  { key: 'studio', name: 'Studio', satz: 'Eure eigenen Accounts und Videos.', farbe: '#3d2f5c', bedingung: { typ: 'follower', wert: 2000 } },
   { key: 'team', name: 'Team-Etage', satz: 'Platz für den ersten Mitarbeiter.', farbe: '#27505a', bedingung: { typ: 'level', wert: 4 } },
   { key: 'chef', name: 'Chefetage', satz: 'Verträge, Zahlen, Strategie.', farbe: '#4f3f2a', bedingung: { typ: 'level', wert: 5 } },
 ]

@@ -177,13 +177,13 @@ export async function questLoeschen(id: string): Promise<void> {
 }
 
 // ------------------------------------------------------------- Follower
-// Personal Brand = die Accounts des eigenen Kunden, deren Handle in der
+// Agentur-Account = aeltester eigener Kunde (Sow & Loynab), Accounts, deren Handle in der
 // Kundenakte steht (@sowloynab) -- nicht die privaten Creator-Accounts, die
 // am selben Kunden haengen. Je Account der letzte bekannte Stand.
 async function ladeFollower(): Promise<{ tiktok: number; instagram: number }> {
   const leer = { tiktok: 0, instagram: 0 }
   try {
-    const { data: eigen } = await supabase.from('clients').select('id, handle_ig, handle_tiktok').eq('client_type', 'eigen').is('deleted_at', null).limit(1)
+    const { data: eigen } = await supabase.from('clients').select('id, handle_ig, handle_tiktok').eq('client_type', 'eigen').is('deleted_at', null).order('created_at').limit(1)
     const c = (eigen ?? [])[0] as { id: string; handle_ig: string | null; handle_tiktok: string | null } | undefined
     if (!c) return leer
     const { data: acc } = await supabase.from('client_accounts').select('id, platform, handle').eq('client_id', c.id)

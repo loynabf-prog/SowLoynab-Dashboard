@@ -8,7 +8,7 @@ import { uploadLogo } from '../lib/storage'
 import type { Client, Video } from '../lib/types'
 import { kundenlage, type Kundenlage } from '../lib/kundenrang'
 import { MARKEN, markeVon, type Marke } from '../lib/marken'
-import { KUNDEN_ARTEN, artVon, istAktiv, type Kundenart } from '../lib/kundenart'
+import { ARTEN, artVon, istAktiv, type Kundenart } from '../lib/kundenart'
 import { normHandle } from '../lib/accounts'
 import Modal from '../components/Modal'
 import LogoFrame from '../components/LogoFrame'
@@ -127,7 +127,6 @@ export default function Dashboard() {
   const gesamtSoll = laufend.reduce((n, x) => n + sollVon(x.c), 0)
   const gesamtIst = laufend.reduce((n, x) => n + Math.min(postedMonth[x.c.id] ?? 0, sollVon(x.c)), 0)
   const monatName = new Date().toLocaleDateString('de-DE', { month: 'long' })
-  const eigen = clients.find((c) => artVon(c.client_type) === 'eigen')
 
   // Reichweite je Kunde (gruen/gelb/rot je Tag) und daraus der Agentur-Faden:
   // je Tag der schlechteste Kunde mit Vertrag (14.11.2026).
@@ -189,29 +188,21 @@ export default function Dashboard() {
         )
       })()}
 
-      {/* Je Art eine Karte. Zahlend zuerst, dann Ehrenamt, Personal Brand,
+      {/* Kunden (dazu gehoeren auch unsere eigenen Accounts), dann Ehrenamt,
           Passiv eingeklappt ganz unten. Der Ring ums Logo = Monat erfuellt,
           in der Farbe des Kunden. */}
-      {KUNDEN_ARTEN.filter((a) => a.key !== 'passiv').map((art) => {
-        const gruppe = eingestuft.filter((x) => artVon(x.c.client_type) === art.key)
+      {([['kunden', 'Kunden', ['zahlend', 'eigen']], ['referenz', 'Ehrenamt & Referenzen', ['referenz']]] as [string, string, Kundenart[]][]).map(([key, titel, arten]) => {
+        const gruppe = eingestuft.filter((x) => arten.includes(artVon(x.c.client_type)))
         if (gruppe.length === 0) return null
         return (
-          <section className="ku-gruppe" key={art.key}>
-            <h2 className="ku-titel">{art.key === 'zahlend' ? 'Kunden' : 'Ehrenamt & Referenzen'}</h2>
+          <section className="ku-gruppe" key={key}>
+            <h2 className="ku-titel">{titel}</h2>
             <div className="ku-karte">
               {gruppe.map(({ c, lage }) => <KundeZeile key={c.id} c={c} lage={lage} ist={postedMonth[c.id] ?? 0} soll={sollVon(c)} videos={videoCount[c.id] ?? 0} rw={rwVon.get(c.id)} />)}
             </div>
           </section>
         )
       })}
-
-      {eigen && (
-        <Link to="/brand" className="ku-karte ku-eigen">
-          <span className="ku-ring" style={{ ['--f' as string]: eigen.brand_color || 'var(--akzent)' }}><span className="ku-pb">S&amp;L</span></span>
-          <span className="ku-text"><strong>Personal Brand</strong><small>Unsere eigenen Accounts</small></span>
-          <ChevronRight className="ku-pfeil" />
-        </Link>
-      )}
 
       {(() => {
         const passiv = eingestuft.filter((x) => artVon(x.c.client_type) === 'passiv')
@@ -386,7 +377,7 @@ function AddClientModal({
         <div>
           <label>Kundenart</label>
           <div className="art-wahl">
-            {KUNDEN_ARTEN.map((a) => (
+            {ARTEN.map((a) => (
               <button
                 type="button"
                 key={a.key}
