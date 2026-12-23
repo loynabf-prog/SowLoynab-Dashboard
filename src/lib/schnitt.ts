@@ -167,6 +167,41 @@ export function serieVon(titel: string | null | undefined): string | null {
   return s && s.length >= 2 ? s : null
 }
 
+/** Aktion fuer die Schnitt-Liste (23.12.2026): "MHZ S1 – Elben" -> Samstag 1, "Beauty Day 16.12. – …" -> Beauty Day 16.12. */
+export function aktionVon(titel: string | null | undefined): string | null {
+  const serie = serieVon(titel)
+  if (!serie) return null
+  const samstag = serie.match(/^MHZ S(\d+)$/i)
+  if (samstag) return `Samstag ${Number(samstag[1])}`
+  return /^MHZ$/i.test(serie) ? 'Alle Samstage' : serie
+}
+
+/** Titel ohne den Aktions-Teil davor ("MHZ S1 – Elben" -> "Elben"). */
+export function titelOhneAktion(titel: string | null | undefined): string {
+  const t = titel ?? ''
+  return serieVon(t) ? t.replace(/^(.+?)\s+[–—-]\s+/, '') : t
+}
+
+export interface AktionsGruppe<T> { name: string | null; videos: T[]; fertig: number; vorschau: number; laeuft: number; offen: number }
+
+/** Videos eines Kunden nach Aktion: Samstage zuerst (1, 2, 3 …), dann Sondertage, Rest (name = null) am Ende. */
+export function nachAktion<T extends SchnittStand & { title: string | null }>(videos: T[]): AktionsGruppe<T>[] {
+  const m = new Map<string | null, T[]>()
+  for (const v of videos) { const a = aktionVon(v.title); m.set(a, [...(m.get(a) ?? []), v]) }
+  const rang = (n: string | null) => (n === null ? 3 : /^Samstag \d+$/.test(n) ? 0 : n === 'Alle Samstage' ? 1 : 2)
+  const reihe: SchnittLage[] = ['vorschau', 'korrektur', 'in_arbeit', 'offen', 'fertig', 'eingeplant']
+  return [...m.entries()]
+    .sort(([a], [b]) => rang(a) - rang(b) || (a ?? '').localeCompare(b ?? '', 'de', { numeric: true }))
+    .map(([name, vs]) => {
+      const zahl = (...l: SchnittLage[]) => vs.filter((v) => l.includes(schnittLage(v))).length
+      return {
+        name,
+        videos: [...vs].sort((a, b) => reihe.indexOf(schnittLage(a)) - reihe.indexOf(schnittLage(b)) || (a.title ?? '').localeCompare(b.title ?? '', 'de')),
+        fertig: zahl('fertig', 'eingeplant'), vorschau: zahl('vorschau'), laeuft: zahl('in_arbeit', 'korrektur'), offen: zahl('offen'),
+      }
+    })
+}
+
 /** Gilt die Vorgabe fuer dieses Video? (gleicher Kunde, Serie passt oder gilt fuer alle) */
 export function vorgabePasst(g: Pick<Vorgabe, 'client_id' | 'serie'>, v: { client_id: string; title: string | null }): boolean {
   if (g.client_id !== v.client_id) return false

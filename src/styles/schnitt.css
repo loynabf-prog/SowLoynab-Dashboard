@@ -351,3 +351,15 @@
 .sr.kino .sr-vom-kunden { color: #ffb15c; }
 .sr.kino .sr-an-kunden { background: rgba(255,170,60,.12); color: #ffc27a; }
 .sr-kunden-zeile { margin-top: 8px; }
+
+/* Aktionen innerhalb eines Kunden (Samstag 1, Beauty Day …) mit Fortschritt */
+.sl-aktion { margin-bottom: 12px; }
+.sl-aktion-kopf { position: relative; display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 34px 10px 14px; margin-bottom: 6px; background: none; border: none; text-align: left; color: inherit; cursor: pointer; }
+.sl-aktion-titel { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sl-aktion-titel strong { font-size: 15.5px; }
+.sl-aktion-titel b { font-size: 13px; font-weight: 600; color: var(--text-dim); white-space: nowrap; }
+.sl-aktion-kopf small { font-size: 12.5px; color: var(--text-dim); }
+.sl-balken { height: 5px; border-radius: 99px; background: var(--sep); overflow: hidden; }
+.sl-balken i { display: block; height: 100%; border-radius: 99px; background: var(--glut); }
+.sl-klapp { position: absolute; right: 8px; top: 13px; color: var(--text-dim); transform: rotate(-90deg); transition: transform .15s; }
+.sl-klapp.auf { transform: none; }
