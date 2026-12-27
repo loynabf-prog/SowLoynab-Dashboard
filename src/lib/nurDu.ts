@@ -30,7 +30,7 @@ export interface NKunde {
   /** Hat ein Konto in Metricool: dort geht es von selbst raus. */
   metricool: boolean
   naechster_dreh: string | null
-  /** Hat ein Kunden-Portal: die Cloud-Aufgabe plant 24 Stunden vorher in Metricool ein (0104) */
+  /** Hat ein Kunden-Portal: die Cloud-Aufgabe plant nach Freigabe oder Frist in Metricool ein (0104, 0106) */
   portal?: boolean
 }
 export interface NVideo {

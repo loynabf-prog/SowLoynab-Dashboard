@@ -59,6 +59,8 @@ export function baueSchnittDemo(): SchnittDaten {
       auftrag = { id: crypto.randomUUID(), art: 'final', status: 'uebergeben', chat_status: 'wartet', chat_weg: null, notiz: null, created_at: new Date().toISOString() }
       melde('video'); melde('auftrag')
     },
+    kundeKenntEs: async () => true,
+    ohneKunden: async () => {},
     async warteschlange() {
       const zweites = { ...video, id: 'demo2', title: 'MHZ S1 – Zweiter Laden', produktion_stufe: 'pruefung' }
       return [video, zweites]

@@ -13,12 +13,13 @@ export interface KundenVideo {
   dauer: number | null
   datum: string | null
   uhrzeit: string | null
-  /** Bis dahin (ISO) kann er noch etwas aendern lassen; null = kein Termin oder Frist vorbei */
+  /** Bis dahin (ISO) kann er freigeben oder aendern lassen; null = kein Termin oder schon beantwortet */
   frist?: string | null
   abspielbar: boolean
-  /** Kunde darf noch etwas aendern lassen */
+  /** Kunde kann noch freigeben oder aendern lassen */
   aenderbar: boolean
-  link: string | null
+  /** Wo es rausgeht; link nur, wenn es schon gepostet ist */
+  plattformen: { name: 'tiktok' | 'instagram'; link: string | null }[]
 }
 export interface PortalAnsicht {
   kunde: string
@@ -129,14 +130,15 @@ export interface Portal {
   member_id: string | null
   upload_ordner: string | null
   zuletzt_geoeffnet: string | null
+  frist_stunden: number
 }
-const FELDER = 'id, client_id, token, ansprechpartner, member_id, upload_ordner, zuletzt_geoeffnet'
+const FELDER = 'id, client_id, token, ansprechpartner, member_id, upload_ordner, zuletzt_geoeffnet, frist_stunden'
 
 export const portalLink = (token: string) => `${window.location.origin}${import.meta.env.BASE_URL}portal/${token}`
 
 export function portalNachricht(p: Pick<Portal, 'ansprechpartner' | 'token' | 'upload_ordner'>): string {
   const hallo = p.ansprechpartner !== 'Kunde' ? `Hallo ${p.ansprechpartner}` : 'Hallo'
-  return `${hallo}, hier ist dein eigener Bereich bei uns. Da siehst du deine fertigen Videos und wann sie gepostet werden. Soll etwas anders sein, sprich es uns dort einfach ein, bis 24 Stunden vor dem Posten. Sonst musst du nichts tun.${p.upload_ordner ? ' Neue Videos kannst du da auch hochladen.' : ''} Leg ihn dir am besten auf den Home-Bildschirm. Der Link ist nur für dich.\n${portalLink(p.token)}`
+  return `${hallo}, hier ist dein eigener Bereich bei uns. Da liegen deine fertigen Videos. Schau sie dir an und gib sie frei, dann planen wir sie fest ein. Soll etwas anders sein, sprich es uns dort einfach ein. Wie lange du Zeit hast, steht beim Video.${p.upload_ordner ? ' Neue Videos kannst du da auch hochladen.' : ''} Leg ihn dir am besten auf den Home-Bildschirm. Der Link ist nur für dich.\n${portalLink(p.token)}`
 }
 
 function pruefe<T>(r: { data: T; error: { message: string } | null }): T {
@@ -149,7 +151,7 @@ export async function ladePortal(clientId: string): Promise<Portal | null> {
 export async function legePortalAn(p: Pick<Portal, 'client_id' | 'ansprechpartner' | 'member_id' | 'upload_ordner'>): Promise<Portal> {
   return pruefe(await supabase.from('kunden_portale').insert(p).select(FELDER).single()) as Portal
 }
-export async function aenderePortal(id: string, p: Partial<Pick<Portal, 'ansprechpartner' | 'member_id' | 'upload_ordner'>> & { aktiv?: boolean }): Promise<void> {
+export async function aenderePortal(id: string, p: Partial<Pick<Portal, 'ansprechpartner' | 'member_id' | 'upload_ordner' | 'frist_stunden'>> & { aktiv?: boolean }): Promise<void> {
   pruefe(await supabase.from('kunden_portale').update(p).eq('id', id))
 }
 
@@ -157,9 +159,10 @@ export interface PortalStand { ansehen: string[]; freigegeben: string[]; bearbei
 
 /** Was sagt der Kunde? Nur zur Anzeige: eingeplant und gepostet wird auch ohne seine Antwort. null = kein Portal. */
 export async function portalStand(clientId: string): Promise<PortalStand | null> {
-  if (!(await ladePortal(clientId))) return null
+  const p = await ladePortal(clientId)
+  if (!p) return null
   const [v, r, a] = await Promise.all([
-    supabase.from('videos').select('id, status, produktion_stufe, vorschau_version, vorschau_am, freigegeben_am, scheduled_date, scheduled_time').eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted').limit(500),
+    supabase.from('videos').select('id, status, produktion_stufe, vorschau_version, vorschau_am, freigegeben_am, scheduled_date, scheduled_time, portal_termin_am').eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted').limit(500),
     supabase.from('portal_rueckmeldungen').select('video_id, art, vorschau_version, created_at').eq('client_id', clientId).order('created_at', { ascending: false }).limit(1000),
     supabase.from('video_aenderungen').select('video_id, status, chat_status').eq('client_id', clientId).is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben']),
   ])
@@ -167,7 +170,7 @@ export async function portalStand(clientId: string): Promise<PortalStand | null>
   const auftraege = pruefe(a) as { video_id: string; status: string; chat_status: string | null }[]
   const out: PortalStand = { ansehen: [], freigegeben: [], bearbeitung: [] }
   for (const x of pruefe(v) as PortalVideo[]) {
-    const b = portalBereich(x, rueck, auftragStand(auftraege.filter((y) => y.video_id === x.id)))
+    const b = portalBereich({ ...x, frist_stunden: p.frist_stunden }, rueck, auftragStand(auftraege.filter((y) => y.video_id === x.id)))
     if (b === 'ansehen' || b === 'freigegeben' || b === 'bearbeitung') out[b].push(x.id)
   }
   return out

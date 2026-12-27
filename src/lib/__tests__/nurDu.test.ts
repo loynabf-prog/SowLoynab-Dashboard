@@ -71,8 +71,9 @@ describe('nurDu: Posten', () => {
     expect(lage({ caption: null })).toEqual(['metricool'])
     expect(lage({}, { einplanung: [{ video_id: 'a', status: 'fehler', gestartet_am: '2026-12-22T09:00:00Z', grund: null }] })).toEqual(['klemmt'])
     expect(lage({}, { einplanung: [{ video_id: 'a', status: 'laeuft', gestartet_am: '2026-12-22T10:50:00Z', grund: null }] })).toEqual([])
-    // 7 Stunden vorher immer noch nicht in Metricool
-    expect(lage({}, {}, '2026-12-22')).toEqual(['posten'])
+    expect(lage({}, {}, '2026-12-22')).toEqual([])
+    // keine 3 Stunden mehr und immer noch nicht in Metricool
+    expect(lage({ scheduled_time: '13:00' }, {}, '2026-12-22')).toEqual(['posten'])
   })
   it('Fehler in Metricool ist das Wichtigste', () => {
     const r = rechne({ kunden: [k('m')], videos: [plan('2026-12-21'), versorgt], uploads: [zUp, { client_id: 'm', video_id: 'a', datum: '2026-12-21', uhrzeit: null, status: 'fehler' }] })

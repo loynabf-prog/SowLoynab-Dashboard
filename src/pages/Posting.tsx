@@ -156,7 +156,7 @@ export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
     catch (e) { toast('Konnte nicht verteilen: ' + ((e as Error)?.message || 'keine Verbindung')); laden(); return }
     finally { setVerteilt(null) }
     if (r.fehler) toast('Konnte nicht verteilen: ' + r.fehler)
-    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${!kunden.get(kundeId)?.metricool_brand_id ? '' : kunden.get(kundeId)?.portal ? ' – kommt 24 Stunden vorher von selbst in Metricool' : ' – jetzt noch in Metricool eintragen'}` : 'Nichts zu verteilen')
+    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${!kunden.get(kundeId)?.metricool_brand_id ? '' : kunden.get(kundeId)?.portal ? ' – kommt nach der Freigabe von selbst in Metricool' : ' – jetzt noch in Metricool eintragen'}` : 'Nichts zu verteilen')
     laden()
   }
 

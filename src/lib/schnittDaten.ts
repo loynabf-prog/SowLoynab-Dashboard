@@ -6,6 +6,7 @@ import { dropbox } from './medien'
 import { braucheFinal, IN_ARBEIT, type FlowVideo, type Kommentar, type Vorgabe } from './schnitt'
 
 export interface SVideo {
+  scheduled_time?: string | null
   vorschau_am?: string | null
   freigegeben_am?: string | null
   id: string
@@ -59,6 +60,10 @@ export interface SchnittDaten {
   tonLink(pfad: string): Promise<string>
   abschicken(v: SVideo, zettel: string, kommentarIds: string[], vorgabeIds?: string[]): Promise<SAuftrag>
   freigeben(v: SVideo, memberId: string | null): Promise<void>
+  /** Hat der Kunde im Portal zu diesem Video schon geantwortet? Dann entscheiden wir, ob er die neue Fassung nochmal sieht. */
+  kundeKenntEs(v: SVideo): Promise<boolean>
+  /** Der Kunde muss nicht nochmal schauen: die neue Fassung gilt als freigegeben (0106). */
+  ohneKunden(videoId: string): Promise<void>
   /** Gemerkte Korrekturen des Kunden + welche davon dieses Video schon bekommen/uebersprungen hat (0095). */
   ladeVorgaben(clientId: string, videoId: string): Promise<{ vorgaben: Vorgabe[]; erledigt: string[] }>
   merkeVorgabe(g: NeueVorgabe): Promise<void>
@@ -70,7 +75,7 @@ export interface SchnittDaten {
   warteschlange(): Promise<FlowVideo[]>
 }
 
-const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, vorschau_am, freigegeben_am, schnitt_in_arbeit, chat_session, clients(name)'
+const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, scheduled_time, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, vorschau_am, freigegeben_am, schnitt_in_arbeit, chat_session, clients(name)'
 const AUFTRAG_FELDER = 'id, art, status, chat_status, chat_weg, notiz, created_at'
 
 export const zahlen = (k: Kommentar): Kommentar => ({ ...k, sekunde: Number(k.sekunde), bis_sekunde: k.bis_sekunde == null ? null : Number(k.bis_sekunde) })
@@ -169,6 +174,16 @@ export const supabaseDaten: SchnittDaten = {
       produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
     }).eq('id', v.id))
     // Den Final-Auftrag legt die Datenbank an (Trigger 0094), damit auch alte App-Versionen ihn ausloesen.
+  },
+  async kundeKenntEs(v) {
+    const [p, r] = await Promise.all([
+      supabase.from('kunden_portale').select('id').eq('client_id', v.client_id).eq('aktiv', true).limit(1),
+      supabase.from('portal_rueckmeldungen').select('id').eq('video_id', v.id).limit(1),
+    ])
+    return !!p.data?.length && !!r.data?.length
+  },
+  async ohneKunden(videoId) {
+    pruefe(await supabase.rpc('portal_direkt', { p_video: videoId }))
   },
   async ladeVorgaben(clientId, videoId) {
     const [g, e] = await Promise.all([

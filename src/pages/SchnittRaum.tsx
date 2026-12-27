@@ -22,7 +22,7 @@ import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
 import { aufnahmeMoeglich, diktatMoeglich, istIOS, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
 import { zeit, korrekturInhalt, naechstesVideo, SICHERE_ZONEN, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type FlowVideo, type Vorgabe } from '../lib/schnitt'
-import { ungeprueft } from '../lib/portalStand'
+import { ungeprueft, postMs } from '../lib/portalStand'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
@@ -844,11 +844,24 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
     </div>
   )
 
-  async function freigeben() {
+  // Nach einem Wunsch aus dem Kunden-Portal: nochmal zeigen oder direkt einplanen?
+  const [zweiteRunde, setZweiteRunde] = useState(false)
+  useEffect(() => {
+    let weg = false
+    setZweiteRunde(false)
+    if (video) daten.kundeKenntEs(video).then((x) => { if (!weg) setZweiteRunde(x) }).catch(() => {})
+    return () => { weg = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video?.id, video?.vorschau_version, daten])
+
+  async function freigeben(ohneKunden = false) {
     if (!video) return
     if (neu.length && !confirm(`${neu.length} Korrekturen sind noch nicht abgeschickt. Trotzdem freigeben?`)) return
     if (!neu.length && mitgehende.length && !confirm(`${mitgehende.length} Serien-Vorgabe(n) wurden bei diesem Video noch nicht umgesetzt. Trotzdem freigeben?`)) return
-    try { await daten.freigeben(video, memberId) } catch (e) { setHinweis((e as Error).message); return }
+    // Er kann hoechstens bis 6 Stunden vor dem Post antworten (portal_frist, 0106)
+    if (zweiteRunde && !ohneKunden && video.scheduled_date && postMs(video.scheduled_date, video.scheduled_time) - Date.now() < 9 * 3600_000
+      && !confirm('Der Post ist in weniger als 9 Stunden dran. Der Kunde hat kaum noch oder keine Zeit zum Freigeben, danach wird automatisch eingeplant. Trotzdem nochmal zum Kunden?')) return
+    try { await daten.freigeben(video, memberId); if (ohneKunden) await daten.ohneKunden(video.id) } catch (e) { setHinweis((e as Error).message); return }
     setVideo({ ...video, produktion_stufe: 'fertig', freigegeben_am: new Date().toISOString() })
     fertigMitVideo('freigegeben')
   }
@@ -983,15 +996,18 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
       {finalHaengt ? (
         <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu</button>
       ) : (
-        <button className="btn sr-frei" onClick={freigeben} disabled={schonFrei}>
-          {schonFrei ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt</>}
-        </button>
+        <>
+          {zweiteRunde && !schonFrei && <button className="btn sr-frei" onClick={() => freigeben(true)}><BadgeCheck size={16} />Direkt einplanen</button>}
+          <button className="btn sr-frei" onClick={() => freigeben()} disabled={schonFrei}>
+            {schonFrei ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />{zweiteRunde ? 'Nochmal zum Kunden' : 'Passt'}</>}
+          </button>
+        </>
       )}
     </>
   )
 
   return (
-    <div className={`sr kino ${mikro.laeuft ? 'hoert' : ''}`}>
+    <div className={`sr kino ${mikro.laeuft ? 'hoert' : ''} ${zweiteRunde && !schonFrei && !finalHaengt ? 'zwei-wege' : ''}`}>
       <div className="sr-kopf">
         <button className="sr-zurueck" onClick={() => navigate('/schnitt')} aria-label="Zurück"><ArrowLeft size={20} /></button>
         <div className="sr-titel">

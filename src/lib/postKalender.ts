@@ -11,7 +11,7 @@ import { automatikHatZeit, postHindernis } from './portalStand'
 
 export interface KVideo { id: string; title: string | null; client_id: string; status: string; scheduled_date: string | null; scheduled_time?: string | null; prep_scheduled?: boolean | null; caption?: string | null; dropbox_pfad?: string | null }
 export interface KUpload { metricool_id: string; client_id: string; video_id: string | null; datum: string; uhrzeit: string | null; status: string; titel: string | null }
-export interface KKunde { id: string; name: string; client_type: string | null; brand_color: string | null; metricool_brand_id: string | null; logo_url?: string | null; /** Hat ein Kunden-Portal: kommt 24 Stunden vorher von selbst in Metricool */ portal?: boolean }
+export interface KKunde { id: string; name: string; client_type: string | null; brand_color: string | null; metricool_brand_id: string | null; logo_url?: string | null; /** Hat ein Kunden-Portal: kommt nach der Freigabe oder nach Ablauf der Frist von selbst in Metricool */ portal?: boolean }
 
 export type Zustand = 'gepostet' | 'eingeplant' | 'offen'
 export interface Eintrag {
@@ -55,7 +55,7 @@ export function postTage(videos: KVideo[], uploads: KUpload[], kunden: Map<strin
     else if (kunde.portal && kunde.metricool_brand_id && v.status === 'planned' && automatikHatZeit(v.scheduled_date, v.scheduled_time, jetzt)) {
       const fehlt = postHindernis(v)
       if (fehlt) grund = fehlt
-      else { zustand = 'eingeplant'; grund = 'Kommt 24 Std. vorher von selbst in Metricool' }
+      else { zustand = 'eingeplant'; grund = 'Kommt nach der Freigabe von selbst in Metricool' }
     } else if (kunde.metricool_brand_id) grund = v.status === 'planned' ? 'Fehlt in Metricool' : 'Noch nicht fertig'
     else if (v.prep_scheduled || v.status === 'planned') { zustand = 'eingeplant'; grund = 'Eingeplant, ohne Metricool' }
     dazu(v.scheduled_date, { key: v.id, kunde, titel: v.title || 'Video', uhrzeit: u?.uhrzeit ?? v.scheduled_time ?? null, zustand, grund, videoId: v.id })

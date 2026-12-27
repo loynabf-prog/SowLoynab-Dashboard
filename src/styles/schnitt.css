@@ -340,6 +340,12 @@
   .sr-daumen { position: fixed; left: 0; right: 0; bottom: 0; z-index: 920; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(10,14,15,.86); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid rgba(255,255,255,.06); }
   .sr-daumen .btn { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 0 12px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
   .sr-daumen .sr-los { flex-grow: 1.6; }
+  /* Nach einem Kundenwunsch gibt es zwei Freigabe-Knoepfe: eigene Zeile, sonst sind sie abgeschnitten */
+  .sr.kino.zwei-wege { padding-bottom: calc(142px + env(safe-area-inset-bottom)); }
+  .sr.kino.zwei-wege .sr-player { height: calc(100dvh - 288px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .zwei-wege .sr-daumen { flex-wrap: wrap; }
+  .zwei-wege .sr-daumen .sr-los { flex-basis: 60%; }
+  .zwei-wege .sr-daumen .sr-frei { flex-basis: 40%; padding: 0 8px; font-size: 14px; }
   .sr-daumen-liste { flex: none; display: inline-flex; align-items: center; gap: 2px; border: none; border-radius: 999px; padding: 0 14px; background: var(--fill-2); color: var(--text); font-weight: 800; font-size: 15px; }
 }
 

@@ -1,16 +1,18 @@
 // Kunden-Portal /portal/:token (0102) – die eigene App des Kunden, ohne Login.
-// Vier Bereiche: Ansehen, In Arbeit, Fertig, Hochladen. Ein Video laeuft im
+// Vier Bereiche: Freigeben, In Arbeit, Fertig, Hochladen. Ein Video laeuft im
 // Vollbild; darunter stehen genau zwei Antworten: Ändern (einsprechen) oder Freigeben.
-// Der Kunde MUSS nichts tun: ohne Antwort geht das Video wie geplant raus.
+// Freigegeben ist endgueltig: das Video ist weg und steht nur noch mit Termin unter Fertig.
+// Ohne Antwort geht es nach der Frist raus. Das sagen wir ihm nicht, er soll freigeben.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { CalendarCheck, Check, CirclePlay, Clapperboard, ExternalLink, Loader2, Mic, Pause, Play, RotateCcw, Send, Share, Square, Upload, X } from 'lucide-react'
+import { CalendarCheck, Check, CirclePlay, Clapperboard, Instagram, Loader2, Mic, Pause, Play, RotateCcw, Send, Share, Square, Timer, Upload, X } from 'lucide-react'
 import { portalZugang, type KundenVideo, type PortalAnsicht, type PortalZugang } from '../lib/portal'
 import { aufnahmeMoeglich, istIOS, starteAufnahme, type Aufnahme } from '../lib/aufnahme'
 import { setzeBeschaeftigt } from '../lib/beschaeftigt'
 import { groesse } from '../lib/medien'
 import { zeit } from '../lib/schnitt'
+import { restText } from '../lib/portalStand'
 import '../styles/kundenPortal.css'
 
 type Reiter = 'ansehen' | 'arbeit' | 'fertig' | 'hochladen'
@@ -19,7 +21,8 @@ type Antwort = 'frei' | 'aendern'
 const mal = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`
 const tagText = (iso: string) => new Date(iso.length > 10 ? iso : `${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })
 const kommt = (v: KundenVideo) => `Kommt ${tagText(v.datum!)}${v.uhrzeit ? `, ${v.uhrzeit.slice(0, 5)} Uhr` : ''}`
-const bis = (v: KundenVideo) => v.frist ? `Ändern bis ${new Date(v.frist).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} Uhr` : null
+const bis = (v: KundenVideo) => v.frist ? restText(v.frist) : null
+const knapp = (v: KundenVideo) => !!v.frist && Date.parse(v.frist) - Date.now() < 24 * 3600_000
 const alsApp = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {}) {
@@ -50,7 +53,7 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
   // Vorschaubilder in kleinen Paketen nachladen
   useEffect(() => {
     // Neue Fassung = neues Bild, deshalb gehoert die Version zum Merkzettel
-    const fehlen = (d?.videos ?? []).filter((v) => v.abspielbar && !geholt.current.has(`${v.id}-${v.version}`))
+    const fehlen = (d?.videos ?? []).filter((v) => v.bereich !== 'bearbeitung' && !geholt.current.has(`${v.id}-${v.version}`))
     if (!fehlen.length) return
     fehlen.forEach((v) => geholt.current.add(`${v.id}-${v.version}`))
     for (let i = 0; i < fehlen.length; i += 12) {
@@ -68,13 +71,13 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
   // Was zuerst rausgeht, steht vorne
   const ansehen = von('ansehen').sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? '') || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
   const arbeit = von('bearbeitung')
-  const eingeplant = von('eingeplant', 'ansehen').filter((v) => v.bereich === 'eingeplant' || v.datum).sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? ''))
+  const eingeplant = von('eingeplant').sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? ''))
   const freigegeben = von('freigegeben')
   const gepostet = von('gepostet').sort((a, b) => (b.datum ?? '').localeCompare(a.datum ?? ''))
   const zeige = (liste: KundenVideo[], v: KundenVideo) => setOffen({ liste, start: Math.max(0, liste.indexOf(v)) })
 
   const reiterListe: { key: Reiter; name: string; icon: typeof Check; zahl: number }[] = [
-    { key: 'ansehen', name: 'Ansehen', icon: CirclePlay, zahl: ansehen.length },
+    { key: 'ansehen', name: 'Freigeben', icon: CirclePlay, zahl: ansehen.length },
     { key: 'arbeit', name: 'In Arbeit', icon: Clapperboard, zahl: arbeit.length },
     { key: 'fertig', name: 'Fertig', icon: CalendarCheck, zahl: 0 },
     ...(d.hochladen ? [{ key: 'hochladen' as const, name: 'Hochladen', icon: Upload, zahl: 0 }] : []),
@@ -91,10 +94,10 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
       <main>
         {reiter === 'ansehen' && (
           <>
-            <h1>{ansehen.length ? `${mal(ansehen.length, 'neues Video', 'neue Videos')}` : 'Alles angeschaut'}</h1>
+            <h1>{ansehen.length ? `${mal(ansehen.length, 'Video', 'Videos')} zum Freigeben` : 'Alles freigegeben'}</h1>
             {ansehen.length > 0 ? (
               <>
-                <p className="kp-satz">Gefällt dir alles, musst du nichts tun. Soll etwas anders werden, sag es uns bis 24 Stunden vor dem Posten.</p>
+                <p className="kp-satz">Schau sie dir an und gib sie frei. Dann planen wir sie fest ein.</p>
                 <button className="kp-knopf kp-gross" onClick={() => zeige(ansehen, ansehen[0])}><Play size={20} fill="currentColor" />{ansehen.length === 1 ? 'Jetzt ansehen' : 'Nacheinander ansehen'}</button>
                 <div className="kp-raster">
                   {ansehen.map((v) => <Kachel key={v.id} v={v} bild={bilder[v.id]} onClick={() => zeige(ansehen, v)} />)}
@@ -108,7 +111,7 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
         {reiter === 'arbeit' && (
           <>
             <h1>{arbeit.length ? `Wir ändern gerade ${mal(arbeit.length, 'Video', 'Videos')}` : 'Gerade nichts in Arbeit'}</h1>
-            <p className="kp-satz">{arbeit.length ? 'Die neue Fassung taucht wieder unter „Ansehen“ auf.' : 'Wünschst du dir bei einem Video eine Änderung, siehst du es hier.'}</p>
+            <p className="kp-satz">{arbeit.length ? 'Wir kümmern uns drum. Du musst gerade nichts tun.' : 'Wünschst du dir bei einem Video eine Änderung, siehst du es hier.'}</p>
             <ul className="kp-liste">{arbeit.map((v) => <Zeile key={v.id} v={v} unter="Dein Wunsch ist bei uns" />)}</ul>
           </>
         )}
@@ -117,12 +120,11 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
           <>
             <h1>{eingeplant.length ? `${mal(eingeplant.length, 'Video ist', 'Videos sind')} eingeplant` : 'Noch nichts eingeplant'}</h1>
             {!eingeplant.length && <p className="kp-satz">Hier steht, welches Video an welchem Tag gepostet wird.</p>}
-            <ul className="kp-liste">{eingeplant.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} onClick={v.abspielbar ? () => zeige([v], v) : undefined}
-              unter={v.datum ? kommt(v) : 'Termin folgt'} betont />)}</ul>
+            <ul className="kp-liste">{eingeplant.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} unter={v.datum ? kommt(v) : 'Termin folgt'} betont />)}</ul>
             {freigegeben.length > 0 && <><h2>Freigegeben, Termin folgt</h2>
-              <ul className="kp-liste">{freigegeben.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} onClick={() => zeige([v], v)} unter="Von dir freigegeben" />)}</ul></>}
+              <ul className="kp-liste">{freigegeben.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} unter="Freigegeben" />)}</ul></>}
             {gepostet.length > 0 && <><h2>Zuletzt gepostet</h2>
-              <ul className="kp-liste">{gepostet.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} href={v.link} unter={v.datum ? tagText(v.datum) : 'Gepostet'} />)}</ul></>}
+              <ul className="kp-liste">{gepostet.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} unter={v.datum ? tagText(v.datum) : 'Gepostet'} />)}</ul></>}
           </>
         )}
 
@@ -149,19 +151,29 @@ function Kachel({ v, bild, onClick }: { v: KundenVideo; bild?: string; onClick: 
       <span className="kp-bild">{bild ? <img src={bild} alt="" /> : <Play size={26} />}{v.dauer != null && <time>{zeit(v.dauer)}</time>}</span>
       <strong>{v.titel}</strong>
       {v.datum && <small>{kommt(v)}</small>}
-      {bis(v) && <small className="frist">{bis(v)}</small>}
+      {bis(v) && <small className={`frist ${knapp(v) ? 'knapp' : ''}`}><Timer size={14} />{bis(v)}</small>}
     </button>
   )
 }
 
-function Zeile({ v, bild, unter, onClick, href, betont }: { v: KundenVideo; bild?: string; unter: string; onClick?: () => void; href?: string | null; betont?: boolean }) {
-  const innen = <>
-    <span className="kp-bild">{bild ? <img src={bild} alt="" /> : <Clapperboard size={18} />}</span>
-    <span className="kp-zeile-text"><strong>{v.titel}</strong><small className={betont ? 'betont' : ''}>{unter}</small>{betont && bis(v) && <small>{bis(v)}</small>}</span>
-    {href ? <ExternalLink size={18} aria-label="Post öffnen" /> : onClick ? <Play size={18} aria-label="Ansehen" /> : null}
-  </>
-  return <li>{href && /^https:\/\//.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{innen}</a> : onClick ? <button onClick={onClick}>{innen}</button> : <div>{innen}</div>}</li>
+/** Freigegeben, eingeplant oder draussen: nur noch Info, absichtlich nicht anklickbar. */
+function Zeile({ v, bild, unter, betont }: { v: KundenVideo; bild?: string; unter: string; betont?: boolean }) {
+  return (
+    <li><div>
+      <span className="kp-bild">{bild ? <img src={bild} alt="" /> : <Clapperboard size={18} />}</span>
+      <span className="kp-zeile-text"><strong>{v.titel}</strong><small className={betont ? 'betont' : ''}>{unter}</small></span>
+      {v.bereich !== 'bearbeitung' && v.plattformen.length > 0 && <span className="kp-wo">{v.plattformen.map(({ name, link }) => {
+        const symbol = name === 'tiktok' ? <TikTok /> : <Instagram size={20} aria-label="Instagram" />
+        return link ? <a key={name} href={link} target="_blank" rel="noopener noreferrer">{symbol}</a> : <span key={name}>{symbol}</span>
+      })}</span>}
+    </div></li>
+  )
 }
+const TikTok = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="TikTok">
+    <path d="M9.5 11.2A5 5 0 1 0 14 16.2V3c.4 3 2.4 5 5.5 5.3" />
+  </svg>
+)
 
 // ---------- Vollbild: Video + zwei Antworten
 
@@ -230,7 +242,7 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
         {liste.length > 1 && <div className="kp-striche">{liste.map((x, n) => (
           <button key={x.id} className={`${antworten[x.id] ?? ''} ${n === i ? 'jetzt' : ''}`} onClick={() => setI(n)} aria-label={`Video ${n + 1}: ${x.titel}`} />
         ))}</div>}
-        <div><span><strong>{v.titel}</strong>{v.datum && v.bereich !== 'gepostet' && <small>{[kommt(v), bis(v)].filter(Boolean).join('. ')}</small>}</span><button onClick={onZu} aria-label="Schließen"><X size={24} /></button></div>
+        <div><span><strong>{v.titel}</strong>{v.datum && v.bereich !== 'gepostet' && <small>{[bis(v), kommt(v)].filter(Boolean).join('. ')}</small>}</span><button onClick={onZu} aria-label="Schließen"><X size={24} /></button></div>
       </div>
 
       <div className="kp-film" onClick={umschalten}>
@@ -252,8 +264,9 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
         {fehler && <p className="kp-warnung" role="alert">{fehler} <button onClick={() => setVersuch((x) => x + 1)}>Neu laden</button></p>}
         {antwortbar && !antwort && (
           <div className="kp-antworten">
-            <button className="aendern" disabled={busy} onClick={() => { film.current?.pause(); setWunsch(true) }}><Mic size={20} />{v.bereich === 'ansehen' ? 'Ändern' : 'Doch ändern'}</button>
-            {v.bereich === 'ansehen' && <button className="frei" disabled={busy} onClick={freigeben}>{busy ? <Loader2 className="kp-dreht" size={20} /> : <Check size={20} />}Freigeben</button>}
+            <button className="aendern" disabled={busy} onClick={() => { film.current?.pause(); setWunsch(true) }}><Mic size={20} />Ändern</button>
+            <button className="frei" disabled={busy} onClick={freigeben}>{busy ? <Loader2 className="kp-dreht" size={20} /> : <Check size={20} />}Freigeben</button>
+            <p>Nach dem Freigeben planen wir das Video fest ein.</p>
           </div>
         )}
       </div>

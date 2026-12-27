@@ -90,7 +90,7 @@ export async function einplanen(clientId: string, nurIds?: string[]): Promise<Ei
   const restTage = tage - Number(heute.slice(8, 10))
   const fenster = Math.max(7, restTage)
   const belegt = ((belegte ?? []) as { scheduled_date: string | null }[]).map((x) => x.scheduled_date!).filter(Boolean)
-  // Portal-Kunden: fruehestens in 3 Tagen, damit bis zur Frist (24 Stunden vorher) Zeit zum Ansehen bleibt
+  // Portal-Kunden: fruehestens in 3 Tagen, damit bis zur Frist Zeit zum Freigeben bleibt
   const ohneTag = videos.filter((v) => !v.scheduled_date || v.scheduled_date < heute)
   const neueTage = verteileTage(datumPlus(heute, portal?.length ? 3 : 1), ohneTag.length, belegt, fenster)
   const termine = videos.map((v) => { const i = ohneTag.indexOf(v); return i < 0 ? v.scheduled_date! : neueTage[i] })

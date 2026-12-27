@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aenderbar, auftragStand, portalBereich, postHindernis, wunschOffen, zuSpaet, type PortalVideo, type Rueckmeldung } from '../portalStand'
+import { aenderbar, auftragStand, fristMs, portalBereich, restText, postHindernis, wunschOffen, zuSpaet, type PortalVideo, type Rueckmeldung } from '../portalStand'
 import { nurDu, type NurDuEingang } from '../nurDu'
 
 const v = (x: Partial<PortalVideo> = {}): PortalVideo => ({ id: 'a', status: 'ready', produktion_stufe: 'fertig', vorschau_version: 5, freigegeben_am: '2026-12-20T10:00:00Z', ...x })
@@ -32,7 +32,8 @@ describe('portalBereich', () => {
   it('Eingeplantes bleibt ansehbar, bis der Kunde es freigibt', () => {
     expect(b(plan())).toBe('ansehen')
     expect(b(plan(), [r('freigabe', '2026-12-21T10:00:00Z')])).toBe('eingeplant')
-    expect(aenderbar(plan(), 'eingeplant', JETZT)).toBe(true)
+    expect(aenderbar(plan(), 'eingeplant', JETZT)).toBe(false) // Freigeben ist endgueltig
+    expect(aenderbar(plan(), 'ansehen', JETZT)).toBe(true)
   })
   it('Wunsch zu Eingeplantem gilt, auch wenn der Abgleich es noch als geplant fuehrt', () => {
     expect(b(plan(), [WUNSCH])).toBe('bearbeitung')
@@ -41,10 +42,37 @@ describe('portalBereich', () => {
   it('kurz vor dem Posten ist Schluss (deutsche Zeit, Winter und Sommer)', () => {
     expect(zuSpaet(plan(), Date.parse('2026-12-29T16:59:00Z'))).toBe(false)
     expect(zuSpaet(plan(), Date.parse('2026-12-29T17:00:00Z'))).toBe(true)
-    expect(zuSpaet(plan({ scheduled_date: '2026-07-01' }), Date.parse('2026-06-30T15:59:00Z'))).toBe(false)
-    expect(zuSpaet(plan({ scheduled_date: '2026-07-01' }), Date.parse('2026-06-30T16:00:00Z'))).toBe(true)
+    expect(zuSpaet(plan({ scheduled_date: '2026-07-01', freigegeben_am: '2026-06-01T10:00:00Z' }), Date.parse('2026-06-30T15:59:00Z'))).toBe(false)
+    expect(zuSpaet(plan({ scheduled_date: '2026-07-01', freigegeben_am: '2026-06-01T10:00:00Z' }), Date.parse('2026-06-30T16:00:00Z'))).toBe(true)
     expect(b(plan({ scheduled_date: '2026-12-27', scheduled_time: '12:00:00' }))).toBe('eingeplant')
     expect(aenderbar(plan({ scheduled_date: '2026-12-26' }), 'eingeplant', JETZT)).toBe(false)
+  })
+  it('Frist je Kunde, und Zeit fuer kurzfristige Videos', () => {
+    expect(zuSpaet(plan({ frist_stunden: 72 }), Date.parse('2026-12-27T17:00:00Z'))).toBe(true)
+    // am 29. um 18 Uhr geschickt, Post am 30. um 18 Uhr: Zeit bis 12 Uhr
+    const kurz = plan({ portal_termin_am: '2026-12-29T17:00:00Z' })
+    expect(new Date(fristMs(kurz)).toISOString()).toBe('2026-12-30T11:00:00.000Z')
+    // lange vorher geschickt: normale Frist
+    expect(new Date(fristMs(plan({ portal_termin_am: '2026-12-20T10:00:00Z' }))).toISOString()).toBe('2026-12-29T17:00:00.000Z')
+  })
+  it('zaehlt zum Freigeben runter', () => {
+    const in_ = (min: number) => restText(new Date(JETZT + min * 60_000).toISOString(), JETZT)
+    expect(in_(13 * 60 + 5)).toBe('Noch 13 Stunden zum Freigeben')
+    expect(in_(60)).toBe('Noch 1 Stunde zum Freigeben')
+    expect(in_(40)).toBe('Noch 40 Minuten zum Freigeben')
+    expect(in_(3 * 1440 + 5)).toBe('Noch 3 Tage zum Freigeben')
+    expect(in_(0)).toBeNull()
+  })
+  it('nach seinem Wunsch direkt von uns freigegeben: er sieht es nicht nochmal', () => {
+    const neu = { vorschau_version: 6, freigegeben_am: '2026-12-22T10:00:00Z' }
+    expect(b(plan(neu), [WUNSCH, r('direkt', '2026-12-22T10:00:01Z', 6)])).toBe('eingeplant')
+    expect(b(v(neu), [WUNSCH, r('direkt', '2026-12-22T10:00:01Z', 6)])).toBe('freigegeben')
+    expect(b(plan({ ...neu, vorschau_version: 7 }), [WUNSCH, r('direkt', '2026-12-22T10:00:01Z', 6)])).toBe('ansehen')
+  })
+  it('ersetzte Fassung mit gleicher Nummer: die alte Freigabe zaehlt nicht', () => {
+    const ersetzt = plan({ vorschau_am: '2026-12-22T10:00:00Z', freigegeben_am: '2026-12-22T11:00:00Z' })
+    expect(b(ersetzt, [r('freigabe', '2026-12-21T10:00:00Z')])).toBe('ansehen')
+    expect(b(ersetzt, [r('freigabe', '2026-12-22T12:00:00Z')])).toBe('eingeplant')
   })
   it('was schon in Metricool liegt, ist fest, auch mit spaeterem Termin oder noch nicht als geplant gefuehrt', () => {
     expect(b(plan({ in_metricool: true }))).toBe('eingeplant')

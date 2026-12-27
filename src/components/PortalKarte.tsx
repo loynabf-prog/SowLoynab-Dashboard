@@ -34,12 +34,12 @@ export default function PortalKarte({ client, stand }: { client: Pick<Client, 'i
   if (!p) return (
     <div className="card portal-karte">
       <h3><Smartphone size={18} /> Kunden-Portal</h3>
-      <p>Eigene Seite fürs Handy: fertige Videos ansehen und Wünsche einsprechen, bevor sie rausgehen.</p>
+      <p>Eigene Seite fürs Handy: fertige Videos freigeben oder Wünsche einsprechen, bevor sie rausgehen.</p>
       <button className="btn btn-primary" disabled={busy} onClick={() => tu(() => legePortalAn({ client_id: client.id, ansprechpartner: client.contact_person?.trim().split(/\s+/)[0] || 'Kunde', member_id: memberId, upload_ordner: null }), 'Portal ist da')}>Portal anlegen</button>
     </div>
   )
   const saetze = s ? [
-    s.ansehen.length && `${s.ansehen.length} noch nicht angeschaut oder beantwortet`,
+    s.ansehen.length && `${s.ansehen.length} warten auf seine Antwort`,
     s.freigegeben.length && `${s.freigegeben.length} freigegeben, noch ohne Tag`,
     s.bearbeitung.length && `${s.bearbeitung.length} mit Änderungswunsch`,
   ].filter(Boolean) : []
@@ -47,7 +47,7 @@ export default function PortalKarte({ client, stand }: { client: Pick<Client, 'i
     <div className="card portal-karte">
       <h3><Smartphone size={18} /> Kunden-Portal</h3>
       <p>{saetze.join(', ') || 'Gerade liegt nichts beim Kunden.'}<br />
-        <small>Ohne Antwort geht alles wie geplant raus. </small>
+        <small>Freigegebenes wird sofort eingeplant, ohne Antwort nach Ablauf der Frist. </small>
         <small>{p.zuletzt_geoeffnet ? `Zuletzt geöffnet ${seit(p.zuletzt_geoeffnet)}` : 'Noch nie geöffnet'}</small></p>
       <div className="portal-knoepfe">
         <a className="btn btn-primary" href={whatsappLink(portalNachricht(p), client.phone)} target="_blank" rel="noreferrer"><Send size={16} />Per WhatsApp schicken</a>
@@ -57,6 +57,10 @@ export default function PortalKarte({ client, stand }: { client: Pick<Client, 'i
       <label className="portal-schalter"><input type="checkbox" checked={!!p.upload_ordner} disabled={busy}
         onChange={(e) => { const an = e.target.checked; tu(() => aenderePortal(p.id, { upload_ordner: an ? ordnerName(client.name) : null }), an ? 'Kunde kann jetzt Videos hochladen' : 'Hochladen ist aus') }} />
         Kunde kann Videos hochladen{p.upload_ordner ? ` (1 Briefkasten/${p.upload_ordner})` : ''}</label>
+      <label className="portal-schalter">Zeit zum Freigeben bis
+        <select value={p.frist_stunden} disabled={busy} onChange={(e) => { const h = Number(e.target.value); tu(() => aenderePortal(p.id, { frist_stunden: h }), `Frist: ${h} Stunden vor dem Post`) }}>
+          {[...new Set([24, 48, 72, p.frist_stunden])].sort((a, b) => a - b).map((h) => <option key={h} value={h}>{h} Stunden vor dem Post</option>)}
+        </select></label>
       <button className="portal-weg" disabled={busy} onClick={() => confirm(`Portal von ${client.name} abschalten? Der Link geht dann nicht mehr. Ein neues Portal bekommt einen neuen Link.`) && tu(() => aenderePortal(p.id, { aktiv: false }), 'Portal ist aus')}>Portal abschalten</button>
     </div>
   )

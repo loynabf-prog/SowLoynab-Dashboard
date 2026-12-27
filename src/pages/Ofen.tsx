@@ -35,6 +35,7 @@ interface V {
   status: string
   produktion_stufe: string | null
   bearbeiter_id: string | null
+  freigegeben_am?: string | null
   scheduled_date: string | null
   scheduled_time: string | null
   posted_at: string | null
@@ -186,7 +187,7 @@ export default function Ofen() {
                   <button className="vd-knopf leise" onClick={() => speichern(v.id, { bearbeiter_id: memberId }, 'Ist jetzt deins')}><Hand strokeWidth={2.4} /> Ich nehm's</button>
                 )}
                 {reiter === 'fertig' && meins && (
-                  <button className="vd-knopf" onClick={() => speichern(v.id, { produktion_stufe: 'fertig', status: v.status === 'planned' ? 'planned' : 'ready' }, 'Bereit zum Posten')}><CheckCircle2 strokeWidth={2.4} /> Bereit</button>
+                  <button className="vd-knopf" onClick={() => speichern(v.id, { produktion_stufe: 'fertig', freigegeben_am: new Date().toISOString(), status: v.status === 'planned' ? 'planned' : 'ready' }, 'Bereit zum Posten')}><CheckCircle2 strokeWidth={2.4} /> Bereit</button>
                 )}
                 {reiter === 'bereit' && (
                   <button className="vd-knopf" onClick={() => gepostet(v)}><Send strokeWidth={2.4} /> Gepostet</button>
