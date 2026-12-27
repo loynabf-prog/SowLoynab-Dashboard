@@ -64,6 +64,16 @@ describe('nurDu: Posten', () => {
   it('steht nur im CRM, nicht in Metricool -> Hinweis', () => {
     expect(arten({ kunden: [k('m')], videos: [plan('2026-12-24'), versorgt], uploads: [zUp] })).toEqual(['metricool'])
   })
+  it('Portal-Kunden: vor der Frist still, Fehlendes und Klemmendes wird gemeldet', () => {
+    const da = { caption: 'Text', scheduled_time: '18:00', dropbox_pfad: '/Sow & Loynab Media/3 Zum Posten/a.mp4' }
+    const lage = (x: Partial<NVideo>, mehr: Partial<NurDuEingang> = {}, d = '2026-12-24') => arten({ kunden: [k('m', { portal: true })], videos: [plan(d, { ...da, ...x }), versorgt], uploads: [zUp], ...mehr })
+    expect(lage({})).toEqual([])
+    expect(lage({ caption: null })).toEqual(['metricool'])
+    expect(lage({}, { einplanung: [{ video_id: 'a', status: 'fehler', gestartet_am: '2026-12-22T09:00:00Z', grund: null }] })).toEqual(['klemmt'])
+    expect(lage({}, { einplanung: [{ video_id: 'a', status: 'laeuft', gestartet_am: '2026-12-22T10:50:00Z', grund: null }] })).toEqual([])
+    // 7 Stunden vorher immer noch nicht in Metricool
+    expect(lage({}, {}, '2026-12-22')).toEqual(['posten'])
+  })
   it('Fehler in Metricool ist das Wichtigste', () => {
     const r = rechne({ kunden: [k('m')], videos: [plan('2026-12-21'), versorgt], uploads: [zUp, { client_id: 'm', video_id: 'a', datum: '2026-12-21', uhrzeit: null, status: 'fehler' }] })
     expect(r.schritte[0].art).toBe('fehler')

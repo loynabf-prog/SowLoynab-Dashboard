@@ -22,6 +22,7 @@ export interface Ablauf {
 const STUNDE = 3600_000
 const JOBS: { job: string; name: string; was: string; maxStunden: number | null; ziel?: string }[] = [
   { job: 'metricool-sync', name: 'Metricool-Abgleich', was: 'Dreimal täglich: was geplant ist und was raus ist', maxStunden: 26, ziel: '/plan' },
+  { job: 'portal-einplanen', name: 'Einplanen für Portal-Kunden', was: '24 Stunden vor dem Termin kommt der Post in Metricool', maxStunden: 26, ziel: '/plan' },
   { job: 'posts-abgleich', name: 'Neue Posts finden', was: 'Schaut auf TikTok und Instagram, was gepostet wurde', maxStunden: 26 },
   { job: 'fetch-post-links', name: 'Links holen', was: 'Sucht nach jedem Post den Link dazu', maxStunden: null },
   { job: 'refresh-stats', name: 'Views holen', was: 'Jeden Morgen frische Zahlen je Video', maxStunden: 26, ziel: '/analyse' },

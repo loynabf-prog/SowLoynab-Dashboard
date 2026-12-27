@@ -34,12 +34,12 @@ export default function PortalKarte({ client, stand }: { client: Pick<Client, 'i
   if (!p) return (
     <div className="card portal-karte">
       <h3><Smartphone size={18} /> Kunden-Portal</h3>
-      <p>Eigene Seite fürs Handy: fertige Videos ansehen, freigeben oder Wünsche einsprechen.</p>
+      <p>Eigene Seite fürs Handy: fertige Videos ansehen und Wünsche einsprechen, bevor sie rausgehen.</p>
       <button className="btn btn-primary" disabled={busy} onClick={() => tu(() => legePortalAn({ client_id: client.id, ansprechpartner: client.contact_person?.trim().split(/\s+/)[0] || 'Kunde', member_id: memberId, upload_ordner: null }), 'Portal ist da')}>Portal anlegen</button>
     </div>
   )
   const saetze = s ? [
-    s.ansehen.length && `${s.ansehen.length} warten auf Freigabe`,
+    s.ansehen.length && `${s.ansehen.length} noch nicht angeschaut oder beantwortet`,
     s.freigegeben.length && `${s.freigegeben.length} freigegeben, noch ohne Tag`,
     s.bearbeitung.length && `${s.bearbeitung.length} mit Änderungswunsch`,
   ].filter(Boolean) : []
@@ -47,6 +47,7 @@ export default function PortalKarte({ client, stand }: { client: Pick<Client, 'i
     <div className="card portal-karte">
       <h3><Smartphone size={18} /> Kunden-Portal</h3>
       <p>{saetze.join(', ') || 'Gerade liegt nichts beim Kunden.'}<br />
+        <small>Ohne Antwort geht alles wie geplant raus. </small>
         <small>{p.zuletzt_geoeffnet ? `Zuletzt geöffnet ${seit(p.zuletzt_geoeffnet)}` : 'Noch nie geöffnet'}</small></p>
       <div className="portal-knoepfe">
         <a className="btn btn-primary" href={whatsappLink(portalNachricht(p), client.phone)} target="_blank" rel="noreferrer"><Send size={16} />Per WhatsApp schicken</a>

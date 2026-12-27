@@ -13,7 +13,11 @@ export interface KundenVideo {
   dauer: number | null
   datum: string | null
   uhrzeit: string | null
+  /** Bis dahin (ISO) kann er noch etwas aendern lassen; null = kein Termin oder Frist vorbei */
+  frist?: string | null
   abspielbar: boolean
+  /** Kunde darf noch etwas aendern lassen */
+  aenderbar: boolean
   link: string | null
 }
 export interface PortalAnsicht {
@@ -132,7 +136,7 @@ export const portalLink = (token: string) => `${window.location.origin}${import.
 
 export function portalNachricht(p: Pick<Portal, 'ansprechpartner' | 'token' | 'upload_ordner'>): string {
   const hallo = p.ansprechpartner !== 'Kunde' ? `Hallo ${p.ansprechpartner}` : 'Hallo'
-  return `${hallo}, hier ist dein eigener Bereich bei uns. Da siehst du deine fertigen Videos, kannst sie freigeben oder uns einsprechen, was anders soll${p.upload_ordner ? ', und neue Videos hochladen' : ''}. Leg ihn dir am besten auf den Home-Bildschirm. Der Link ist nur für dich.\n${portalLink(p.token)}`
+  return `${hallo}, hier ist dein eigener Bereich bei uns. Da siehst du deine fertigen Videos und wann sie gepostet werden. Soll etwas anders sein, sprich es uns dort einfach ein, bis 24 Stunden vor dem Posten. Sonst musst du nichts tun.${p.upload_ordner ? ' Neue Videos kannst du da auch hochladen.' : ''} Leg ihn dir am besten auf den Home-Bildschirm. Der Link ist nur für dich.\n${portalLink(p.token)}`
 }
 
 function pruefe<T>(r: { data: T; error: { message: string } | null }): T {
@@ -151,11 +155,11 @@ export async function aenderePortal(id: string, p: Partial<Pick<Portal, 'ansprec
 
 export interface PortalStand { ansehen: string[]; freigegeben: string[]; bearbeitung: string[] }
 
-/** Was sagt der Kunde? null = Kunde hat kein Portal, dann aendert sich beim Einplanen nichts. */
+/** Was sagt der Kunde? Nur zur Anzeige: eingeplant und gepostet wird auch ohne seine Antwort. null = kein Portal. */
 export async function portalStand(clientId: string): Promise<PortalStand | null> {
   if (!(await ladePortal(clientId))) return null
   const [v, r, a] = await Promise.all([
-    supabase.from('videos').select('id, status, produktion_stufe, vorschau_version, freigegeben_am').eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted').limit(500),
+    supabase.from('videos').select('id, status, produktion_stufe, vorschau_version, vorschau_am, freigegeben_am, scheduled_date, scheduled_time').eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted').limit(500),
     supabase.from('portal_rueckmeldungen').select('video_id, art, vorschau_version, created_at').eq('client_id', clientId).order('created_at', { ascending: false }).limit(1000),
     supabase.from('video_aenderungen').select('video_id, status, chat_status').eq('client_id', clientId).is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben']),
   ])

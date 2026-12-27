@@ -11,11 +11,11 @@
 //
 // Reine Rechenlogik ohne Datenbank; laden: ladeNurDu() ganz unten.
 
-import { portalBereich, type PortalVideo, type Rueckmeldung } from './portalStand'
 import { supabase } from './supabase'
 import { alsDatum, datumPlus, heute } from './datum'
 import { phaseVon, type PVideo } from './pipeline'
 import { rangVon } from './kundenart'
+import { automatikHatZeit, postHindernis } from './portalStand'
 import { ERSTKONTAKT, stapel } from './leadAblauf'
 import type { LeadStage } from './types'
 
@@ -30,6 +30,8 @@ export interface NKunde {
   /** Hat ein Konto in Metricool: dort geht es von selbst raus. */
   metricool: boolean
   naechster_dreh: string | null
+  /** Hat ein Kunden-Portal: die Cloud-Aufgabe plant 24 Stunden vorher in Metricool ein (0104) */
+  portal?: boolean
 }
 export interface NVideo {
   id: string
@@ -43,8 +45,11 @@ export interface NVideo {
   prep_shot?: boolean | null
   script?: string | null
   caption?: string | null
+  freigegeben_am?: string | null
+  dropbox_pfad?: string | null
 }
-export interface NUpload { client_id: string; video_id: string | null; datum: string; uhrzeit: string | null; status: string; titel?: string | null }
+export interface NEinplanung { video_id: string; status: string; gestartet_am: string; grund: string | null }
+export interface NUpload { client_id: string; video_id: string | null; datum: string; uhrzeit: string | null; status: string; titel?: string | null; ueberholt_am?: string | null }
 export interface NAuftrag { id: string; video_id: string; client_id: string; art: string | null; status: string; chat_status: string | null; created_at: string }
 export interface NRechnung { id: string; name: string; betrag: number; due_date: string }
 export interface NLead { id: string; name: string; stage: LeadStage; next_followup: string | null; phone?: string | null; notes?: string | null }
@@ -62,14 +67,13 @@ export interface NurDuEingang {
   auftraege: NAuftrag[]
   rechnungen: NRechnung[]
   leads: NLead[]
-  /** Fertige Videos, die der Kunde im Portal noch nicht freigegeben hat (0102) */
-  beimKunden?: Set<string>
   /** So viele neue Leads wurden heute schon kontaktiert */
   leadsNeuHeute?: number
   jobs: NJob[]
+  einplanung?: NEinplanung[]
 }
 
-export type SchrittArt = 'fehler' | 'posten' | 'bestaetigen' | 'metricool' | 'pruefen' | 'einplanen' | 'drehen' | 'haengt' | 'rechnung' | 'leads'
+export type SchrittArt = 'stoppen' | 'getauscht' | 'klemmt' | 'fehler' | 'posten' | 'bestaetigen' | 'metricool' | 'pruefen' | 'einplanen' | 'drehen' | 'haengt' | 'rechnung' | 'leads'
 
 export interface Schritt {
   key: string
@@ -119,13 +123,17 @@ export function nurDu(e: NurDuEingang): NurDu {
   const RANG = ['geplant', 'veroeffentlicht', 'fehler']
   const uploadVon = new Map<string, NUpload>()
   for (const u of e.uploads) {
-    if (!u.video_id || !RANG.includes(u.status)) continue
+    if (!u.video_id || u.ueberholt_am || !RANG.includes(u.status)) continue
     const alt = uploadVon.get(u.video_id)
     if (!alt || RANG.indexOf(u.status) > RANG.indexOf(alt.status)) uploadVon.set(u.video_id, u)
   }
   const entwurf = new Set(e.uploads.filter((u) => u.video_id && u.status === 'entwurf').map((u) => u.video_id!))
   // Final oder Schnitt gescheitert: nicht "fertig" -- steht schon bei den haengenden Auftraegen
   const gescheitert = new Set(e.auftraege.filter((a) => a.status === 'fehler' || a.chat_status === 'fehler').map((a) => a.video_id))
+  /** Einplanen gescheitert oder mittendrin abgebrochen: nie blind wiederholen */
+  const klemmtBei = new Set((e.einplanung ?? []).filter((x) => x.status === 'fehler' || (x.status === 'laeuft' && e.jetzt - Date.parse(x.gestartet_am) > STUNDE)
+    // eingeplant, aber im Abgleich nicht (mehr) zu finden
+    || (x.status === 'fertig' && e.jetzt - Date.parse(x.gestartet_am) > 12 * STUNDE)).map((x) => x.video_id))
   const upStatus = (v: NVideo) => uploadVon.get(v.id)?.status
   /** Sicher raus: Metricool sagt veroeffentlicht UND die Caption passt */
   const sicherRaus = (v: NVideo) => v.status === 'planned' && upStatus(v) === 'veroeffentlicht' && gleicheCaption(uploadVon.get(v.id)!.titel, v.caption)
@@ -133,22 +141,54 @@ export function nurDu(e: NurDuEingang): NurDu {
   const phase = (v: NVideo) => phaseVon(v as unknown as PVideo, laufend.has(v.id) ? 'laeuft' : null)
 
   for (const k of e.kunden) {
-    if (k.pausiert) continue
     const kunde = { id: k.id, name: k.name, logo: k.logo_url }
     const bonus = rangVon(k.client_type) === 0 ? 5 : 0
     const vids = e.videos.filter((v) => v.client_id === k.id && v.status !== 'posted' && !sicherRaus(v))
     const setze = (s: Omit<Schritt, 'kunde' | 'key' | 'anzahl' | 'videos'> & { videos?: Schritt['videos'] }) =>
       schritte.push({ videos: [], ...s, prio: s.prio + bonus, kunde, key: `${s.art}-${k.id}`, anzahl: Math.max(1, s.videoIds.length) })
 
+    // --- 0. Kunde will etwas aendern, der Post in Metricool zeigt aber noch die alte Fassung.
+    // Das kann nur ein Mensch dort loesen -- gilt auch fuer pausierte Kunden.
+    const alt = e.uploads.filter((u) => u.client_id === k.id && u.video_id && u.ueberholt_am && (u.status === 'veroeffentlicht' || (u.status === 'geplant' && u.datum >= tag)))
+      .sort((a, b) => a.datum.localeCompare(b.datum))
+    const ueberholt = new Set(alt.map((u) => u.video_id!))
+    for (const u of alt) {
+      const v = e.videos.find((x) => x.id === u.video_id)
+      if (!v) continue
+      const wann = wannText(u.datum, u.uhrzeit, tag)
+      const neu = !!v.freigegeben_am && Date.parse(v.freigegeben_am) > Date.parse(u.ueberholt_am!)
+      const s: Pick<Schritt, 'art' | 'titel' | 'satz' | 'aktion'> = u.status === 'veroeffentlicht'
+        ? { art: 'getauscht', titel: `Alte Fassung ist draußen: ${v.title ?? 'Video'}`, satz: `Der Kunde wollte noch etwas ändern, der Post ging aber ${wann} raus.`, aktion: 'Ist geklärt' }
+        : neu
+          ? { art: 'getauscht', titel: `In Metricool tauschen: ${v.title ?? 'Video'}`, satz: `Die neue Fassung ist fertig. In Metricool steht ${wann} noch die alte.`, aktion: 'Ist getauscht' }
+          : { art: 'stoppen', titel: `In Metricool stoppen: ${v.title ?? 'Video'}`, satz: `Der Kunde will etwas ändern. Der alte Post geht sonst ${wann} raus.`, aktion: 'Wunsch anhören' }
+      if (schritte.some((x) => x.key === `${s.art}-${v.id}`)) continue
+      schritte.push({ ...s, prio: 120 + bonus, kunde, key: `${s.art}-${v.id}`, anzahl: 1, ziel: `/schnitt/${v.id}`, videoIds: [v.id], videos: nenne([v]) })
+    }
+    if (k.pausiert) continue
+
     // --- 1. Hier faellt gerade ein Post aus -------------------------------
     const mitTermin = vids.filter((v) => v.status === 'planned' && v.scheduled_date)
-    const kaputt = vids.filter((v) => uploadVon.get(v.id)?.status === 'fehler')
+    const kaputt = vids.filter((v) => !ueberholt.has(v.id) && uploadVon.get(v.id)?.status === 'fehler')
     if (kaputt.length) {
       setze({ art: 'fehler', prio: 110, titel: `${mal(kaputt.length, 'Post ist', 'Posts sind')} nicht rausgegangen`,
         satz: `Metricool meldet einen Fehler: ${kaputt[0].title ?? 'Video'}`, aktion: 'Ansehen', ziel: `/client/${k.id}?video=${kaputt[0].id}&open=1`, videoIds: kaputt.map((v) => v.id) })
     }
-    const offen = mitTermin.filter((v) => !kaputt.includes(v))
-    const heuteDran = offen.filter((v) => v.scheduled_date === tag && !uploadVon.has(v.id))
+    const offen = mitTermin.filter((v) => !kaputt.includes(v) && !ueberholt.has(v.id))
+    // Portal-Kunden: das Einplanen laeuft von selbst. Melden nur, wenn es klemmt, etwas fehlt oder es knapp wird.
+    const automatisch = !!k.portal && k.metricool
+    const klemmt = automatisch ? offen.filter((v) => v.scheduled_date! >= tag && !uploadVon.has(v.id) && klemmtBei.has(v.id)) : []
+    for (const v of klemmt) {
+      schritte.push({ key: `klemmt-${v.id}`, art: 'klemmt', prio: 105 + bonus, kunde, anzahl: 1, ziel: '/plan', videoIds: [v.id], videos: nenne([v]),
+        titel: `Einplanen hat geklemmt: ${v.title ?? 'Video'}`, satz: `Soll ${wannText(v.scheduled_date!, v.scheduled_time, tag)} raus. Schau erst in Metricool, ob der Post schon da ist, sonst geht er doppelt raus.`, aktion: 'Ist nicht da, nochmal' })
+    }
+    const wartet = (v: NVideo) => automatisch && (klemmt.includes(v) || automatikHatZeit(v.scheduled_date!, v.scheduled_time, e.jetzt))
+    const fehlt = automatisch ? offen.filter((v) => v.scheduled_date! >= tag && v.scheduled_date! <= datumPlus(tag, 3) && !uploadVon.has(v.id) && !klemmt.includes(v) && wartet(v) && postHindernis(v)) : []
+    if (fehlt.length) {
+      setze({ art: 'metricool', prio: 95, titel: `${mal(fehlt.length, 'Post kann', 'Posts können')} so noch nicht raus`,
+        satz: fehlt.slice(0, 2).map((v) => `${v.title ?? 'Video'}: ${postHindernis(v)}`).join(' · '), aktion: 'Ansehen', ziel: `/client/${k.id}?video=${fehlt[0].id}&open=1`, videoIds: fehlt.map((v) => v.id) })
+    }
+    const heuteDran = offen.filter((v) => v.scheduled_date === tag && !uploadVon.has(v.id) && !wartet(v))
     if (heuteDran.length) {
       const v = heuteDran[0]
       setze({ art: 'posten', prio: 100, titel: heuteDran.length === 1 ? `Heute posten: ${v.title ?? 'Video'}` : `Heute ${heuteDran.length} Videos posten`,
@@ -165,7 +205,7 @@ export function nurDu(e: NurDuEingang): NurDu {
         satz: vorbei.every((v) => upStatus(v) === 'veroeffentlicht') ? 'Metricool meldet an dem Tag einen Post, aber der Text passt nicht sicher dazu.' : vorbei.length === 1 ? `Geplant für den ${kurz(vorbei[0].scheduled_date!)}, keine Bestätigung da.` : `Geplant ${kurz(vorbei[0].scheduled_date!)} bis ${kurz(vorbei[vorbei.length - 1].scheduled_date!)}, keine Bestätigung da.`,
         aktion: vorbei.length === 1 ? 'Ja, ist raus' : 'Ja, alle raus', ziel: `/client/${k.id}`, videoIds: vorbei.map((v) => v.id), videos: nenne(vorbei) })
     }
-    const nurCrm = k.metricool ? offen.filter((v) => v.scheduled_date! > tag && v.scheduled_date! <= datumPlus(tag, 3) && !uploadVon.has(v.id)) : []
+    const nurCrm = k.metricool ? offen.filter((v) => v.scheduled_date! > tag && v.scheduled_date! <= datumPlus(tag, 3) && !uploadVon.has(v.id) && !wartet(v)) : []
     if (nurCrm.length) {
       setze({ art: 'metricool', prio: 95, titel: `${mal(nurCrm.length, 'Post fehlt', 'Posts fehlen')} in Metricool`,
         satz: `Im CRM ${wannText(nurCrm[0].scheduled_date!, nurCrm[0].scheduled_time, tag)} geplant, würde aber nicht rausgehen.`, aktion: 'Ansehen', ziel: '/plan', videoIds: nurCrm.map((v) => v.id) })
@@ -181,17 +221,14 @@ export function nurDu(e: NurDuEingang): NurDu {
 
     const pruefen = vids.filter((v) => phase(v) === 'pruefen').sort((a, b) => (a.vorschau_am ?? '9').localeCompare(b.vorschau_am ?? '9'))
     const bereit = vids.filter((v) => phase(v) === 'bereit' && !gescheitert.has(v.id))
-    const planbar = bereit.filter((v) => !e.beimKunden?.has(v.id))
     const material = vids.filter((v) => ['gedreht', 'schnitt'].includes(phase(v)))
     if (pruefen.length) {
       const seit = pruefen[0].vorschau_am ? Math.floor((e.jetzt - Date.parse(pruefen[0].vorschau_am)) / (24 * STUNDE)) : 0
       setze({ art: 'pruefen', prio: dringend, titel: `${mal(pruefen.length, 'Video', 'Videos')} ansehen`,
         satz: `${lage}${seit >= 2 ? ` · wartet seit ${seit} Tagen` : ''}`, aktion: 'Ansehen', ziel: `/schnitt/${pruefen[0].id}`, videoIds: pruefen.map((v) => v.id) })
-    } else if (bereit.length && !planbar.length) {
-      // Liegt beim Kunden im Portal: fuer uns gibt es hier gerade nichts zu tun
     } else if (bereit.length) {
-      setze({ art: 'einplanen', prio: dringend, titel: `${mal(planbar.length, 'fertiges Video', 'fertige Videos')} einplanen`,
-        satz: `${lage}${k.metricool ? '' : ' · ohne Metricool-Konto'}`, aktion: 'Tage verteilen', ziel: `/client/${k.id}`, videoIds: planbar.map((v) => v.id) })
+      setze({ art: 'einplanen', prio: dringend, titel: `${mal(bereit.length, 'fertiges Video', 'fertige Videos')} einplanen`,
+        satz: `${lage}${k.metricool ? '' : ' · ohne Metricool-Konto'}`, aktion: 'Tage verteilen', ziel: `/client/${k.id}`, videoIds: bereit.map((v) => v.id) })
     } else if (k.ziel > 0 && !material.length && !k.naechster_dreh && (!reicht || reicht < datumPlus(tag, VORLAUF_TAGE))) {
       setze({ art: 'drehen', prio: dringend - 5, titel: 'Drehtag ansetzen', satz: `${lage} · kein Material da${k.gepostet < k.ziel ? ` · ${k.gepostet} von ${k.ziel} gepostet` : ''}`, aktion: 'Drehtag setzen', ziel: '/produktion?drehtage=1', videoIds: [] })
     }
@@ -244,39 +281,36 @@ export function nurDu(e: NurDuEingang): NurDu {
 /** Alles laden und rechnen. */
 export async function ladeNurDu(): Promise<NurDu> {
   const tag = heute()
-  const [pk, cl, vi, up, au, re, le, jo, ek, po, rm] = await Promise.all([
+  const [pk, cl, vi, up, au, re, le, jo, ek, po, ep] = await Promise.all([
     supabase.from('pilot_kunden').select('client_id, name, logo_url, client_type, ziel, gepostet, pausiert_seit, naechster_drehtag'),
     supabase.from('clients').select('id, name, metricool_brand_id'),
-    supabase.from('videos').select('id, client_id, title, status, produktion_stufe, scheduled_date, scheduled_time, vorschau_am, prep_shot, script, caption, vorschau_version, freigegeben_am').is('deleted_at', null).neq('status', 'posted').limit(1500),
-    supabase.from('uploads').select('client_id, video_id, datum, uhrzeit, status, titel').is('deleted_at', null).gte('datum', datumPlus(tag, -30)).limit(1000),
+    supabase.from('videos').select('id, client_id, title, status, produktion_stufe, scheduled_date, scheduled_time, vorschau_am, prep_shot, script, caption, freigegeben_am, dropbox_pfad').is('deleted_at', null).neq('status', 'posted').limit(1500),
+    supabase.from('uploads').select('client_id, video_id, datum, uhrzeit, status, titel, ueberholt_am').is('deleted_at', null).gte('datum', datumPlus(tag, -30)).limit(1000),
     supabase.from('video_aenderungen').select('id, video_id, client_id, art, status, chat_status, created_at').is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
     supabase.from('invoices').select('id, client_id, recipient, gross, amount, open_amount, due_date').eq('status', 'sent').lt('due_date', tag),
     supabase.from('leads').select('id, name, stage, next_followup, phone, notes').is('deleted_at', null).in('stage', ['new', 'contacted', 'talking', 'offer']),
     supabase.from('system_status').select('job, last_ok, last_error'),
     supabase.from('activities').select('lead_id, created_at').not('lead_id', 'is', null).like('body', `${ERSTKONTAKT}%`).gte('created_at', `${datumPlus(tag, -1)}T00:00:00Z`),
     supabase.from('kunden_portale').select('client_id').eq('aktiv', true),
-    supabase.from('portal_rueckmeldungen').select('video_id, art, vorschau_version, created_at').order('created_at', { ascending: false }).limit(1000),
+    supabase.from('portal_einplanung').select('video_id, status, gestartet_am, grund').gte('gestartet_am', `${datumPlus(tag, -7)}T00:00:00Z`),
   ])
   // Lieber der alte Stand als ein falsches "Alles erledigt"
-  for (const r of [pk, cl, vi, up, au, re, le, jo, ek, po, rm]) if (r.error) throw r.error
+  for (const r of [pk, cl, vi, up, au, re, le, jo, ek, po, ep]) if (r.error) throw r.error
   const c = new Map(((cl.data ?? []) as { id: string; name: string; metricool_brand_id: string | null }[]).map((x) => [x.id, x]))
-  const mitPortal = new Set(((po.data ?? []) as { client_id: string }[]).map((x) => x.client_id))
-  const beimKunden = new Set(((vi.data ?? []) as (PortalVideo & { client_id: string })[])
-    .filter((v) => mitPortal.has(v.client_id) && portalBereich(v, (rm.data ?? []) as Rueckmeldung[]) !== 'freigegeben').map((v) => v.id))
+  const portale = new Set(((po.data ?? []) as { client_id: string }[]).map((x) => x.client_id))
   const jetzt = new Date()
   const [h, m] = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(jetzt).split(':').map(Number)
   return nurDu({
     tag, minuten: h * 60 + m, jetzt: jetzt.getTime(),
     kunden: ((pk.data ?? []) as any[]).map((k) => ({
       id: k.client_id, name: k.name, logo_url: k.logo_url, client_type: k.client_type, ziel: Number(k.ziel ?? 0), gepostet: Number(k.gepostet ?? 0),
-      pausiert: !!k.pausiert_seit, metricool: !!c.get(k.client_id)?.metricool_brand_id, naechster_dreh: k.naechster_drehtag ?? null,
+      pausiert: !!k.pausiert_seit, metricool: !!c.get(k.client_id)?.metricool_brand_id, naechster_dreh: k.naechster_drehtag ?? null, portal: portale.has(k.client_id),
     })),
     videos: (vi.data ?? []) as NVideo[], uploads: (up.data ?? []) as NUpload[], auftraege: (au.data ?? []) as NAuftrag[],
     rechnungen: ((re.data ?? []) as any[]).map((r) => ({ id: r.id, name: c.get(r.client_id)?.name ?? r.recipient ?? 'Rechnung', betrag: Number(r.open_amount ?? r.gross ?? r.amount ?? 0), due_date: r.due_date })),
     leads: (le.data ?? []) as NLead[],
-    beimKunden,
     leadsNeuHeute: new Set(((ek.data ?? []) as { lead_id: string; created_at: string }[]).filter((x) => alsDatum(x.created_at) === tag).map((x) => x.lead_id)).size,
-    jobs: (jo.data ?? []) as NJob[],
+    jobs: (jo.data ?? []) as NJob[], einplanung: (ep.data ?? []) as NEinplanung[],
   })
 }
 
@@ -314,4 +348,16 @@ export function berlinZeit(datum: string, zeit: string): string {
   const t = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }).formatToParts(new Date(roh)).find((x) => x.type === 'timeZoneName')?.value ?? 'GMT+01:00'
   const std = Number(/GMT([+-]\d+)/.exec(t)?.[1] ?? 1)
   return new Date(roh - std * STUNDE).toISOString()
+}
+
+/** Alter Metricool-Post ist getauscht oder geklaert: der Abgleich zaehlt ihn wieder normal. */
+export async function postGeklaert(ids: string[]): Promise<string | null> {
+  const { error } = await supabase.rpc('portal_post_geklaert', { p_videos: ids })
+  return error?.message ?? null
+}
+
+/** Post ist sicher nicht in Metricool: die Cloud-Aufgabe darf es nochmal versuchen. */
+export async function nochmalEinplanen(id: string): Promise<string | null> {
+  const { error } = await supabase.rpc('portal_einplanen_nochmal', { p_video: id })
+  return error?.message ?? null
 }

@@ -59,7 +59,7 @@ export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
     const tag = heute()
     const von = [raster[0], datumPlus(tag, -RUECKBLICK_TAGE)].sort()[0]
     const bis = [raster[raster.length - 1], datumPlus(tag, 21)].sort()[1]
-    const [v, o, u, k, s, a] = await Promise.all([
+    const [v, o, u, k, s, a, po] = await Promise.all([
       supabase.from('videos').select(`*, ${KUNDE_SELECT}`).is('deleted_at', null).gte('scheduled_date', von).lte('scheduled_date', bis)
         .order('scheduled_date').order('scheduled_time', { nullsFirst: false }).limit(2000),
       supabase.from('videos').select(`*, ${KUNDE_SELECT}`).is('deleted_at', null).is('scheduled_date', null).in('status', ['todo', 'ready']).limit(1000),
@@ -67,16 +67,18 @@ export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
       supabase.from('clients').select('id, name, client_type, brand_color, metricool_brand_id, logo_url').is('deleted_at', null),
       supabase.from('system_status').select('last_ok').eq('job', 'metricool-sync').maybeSingle(),
       supabase.from('video_aenderungen').select('video_id').is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
+      supabase.from('kunden_portale').select('client_id').eq('aktiv', true),
     ])
+    const portale = new Set(((po.data ?? []) as { client_id: string }[]).map((x) => x.client_id))
     if (nr !== lauf.current) return
-    const f = [v, o, u, k, s, a].find((x) => x.error)?.error
+    const f = [v, o, u, k, s, a, po].find((x) => x.error)?.error
     if (f) { setFehler(f.message); setLoading(false); return }
     const imSchnitt = new Set(((a.data ?? []) as { video_id: string }[]).map((x) => x.video_id))
     const laufend = (l: TagVideo[]) => l.filter((x) => !(x.clients as { pausiert_seit?: string | null } | null)?.pausiert_seit)
     setD({
       videos: laufend(mitPlattformen((v.data ?? []) as unknown as TagVideo[]) as TagVideo[]),
       ohneTag: laufend((o.data ?? []) as unknown as TagVideo[]).filter((x) => phaseVon(x as unknown as PVideo) === 'bereit' && !imSchnitt.has(x.id)),
-      uploads: (u.data ?? []) as KUpload[], kunden: (k.data ?? []) as KKunde[],
+      uploads: (u.data ?? []) as KUpload[], kunden: ((k.data ?? []) as KKunde[]).map((x) => ({ ...x, portal: portale.has(x.id) })),
       stand: (s.data as { last_ok: string | null } | null)?.last_ok ?? null,
     })
     setFehler(null)
@@ -150,14 +152,11 @@ export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
     if (verteilt) return
     setVerteilt(kundeId)
     let r: Awaited<ReturnType<typeof einplanen>>
-    try {
-      r = await einplanen(kundeId, ids)
-      if (!r.fehler && !r.anzahl && r.warten && confirm(`${kunden.get(kundeId)?.name ?? 'Der Kunde'} hat ${r.warten === 1 ? 'das Video' : `die ${r.warten} Videos`} im Portal noch nicht freigegeben. Trotzdem Tage verteilen?`)) r = await einplanen(kundeId, ids, true)
-    }
+    try { r = await einplanen(kundeId, ids) }
     catch (e) { toast('Konnte nicht verteilen: ' + ((e as Error)?.message || 'keine Verbindung')); laden(); return }
     finally { setVerteilt(null) }
     if (r.fehler) toast('Konnte nicht verteilen: ' + r.fehler)
-    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${kunden.get(kundeId)?.metricool_brand_id ? ' – jetzt noch in Metricool eintragen' : ''}` : r.warten ? 'Wartet auf die Freigabe des Kunden' : 'Nichts zu verteilen')
+    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${!kunden.get(kundeId)?.metricool_brand_id ? '' : kunden.get(kundeId)?.portal ? ' – kommt 24 Stunden vorher von selbst in Metricool' : ' – jetzt noch in Metricool eintragen'}` : 'Nichts zu verteilen')
     laden()
   }
 

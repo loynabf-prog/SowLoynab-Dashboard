@@ -22,6 +22,7 @@ import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
 import { aufnahmeMoeglich, diktatMoeglich, istIOS, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
 import { zeit, korrekturInhalt, naechstesVideo, SICHERE_ZONEN, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type FlowVideo, type Vorgabe } from '../lib/schnitt'
+import { ungeprueft } from '../lib/portalStand'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
@@ -848,7 +849,7 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
     if (neu.length && !confirm(`${neu.length} Korrekturen sind noch nicht abgeschickt. Trotzdem freigeben?`)) return
     if (!neu.length && mitgehende.length && !confirm(`${mitgehende.length} Serien-Vorgabe(n) wurden bei diesem Video noch nicht umgesetzt. Trotzdem freigeben?`)) return
     try { await daten.freigeben(video, memberId) } catch (e) { setHinweis((e as Error).message); return }
-    setVideo({ ...video, produktion_stufe: 'fertig' })
+    setVideo({ ...video, produktion_stufe: 'fertig', freigegeben_am: new Date().toISOString() })
     fertigMitVideo('freigegeben')
   }
 
@@ -971,6 +972,8 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
   if (!video) return <div className="sr kino"><div className="sr-laedt">{fehler || 'Video nicht gefunden.'}<button className="btn" onClick={() => navigate('/schnitt')}>Zur Liste</button></div></div>
   const lage = deadlineLage(video.scheduled_date, tag)
   const imFlow = flowAn()
+  // Kam nach der Freigabe noch eine neue Fassung, muss sie neu freigegeben werden
+  const schonFrei = video.produktion_stufe === 'fertig' && !ungeprueft(video)
   const aktionen = (
     <>
       <button className="btn btn-primary sr-los" onClick={abschicken} disabled={!nochOffen || busy}>
@@ -980,8 +983,8 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
       {finalHaengt ? (
         <button className="btn sr-frei" onClick={finalNeuStarten} disabled={busy}><RefreshCw size={16} />Final neu</button>
       ) : (
-        <button className="btn sr-frei" onClick={freigeben} disabled={video.produktion_stufe === 'fertig'}>
-          {video.produktion_stufe === 'fertig' ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt</>}
+        <button className="btn sr-frei" onClick={freigeben} disabled={schonFrei}>
+          {schonFrei ? <><Check size={16} />Freigegeben</> : <><BadgeCheck size={16} />Passt</>}
         </button>
       )}
     </>

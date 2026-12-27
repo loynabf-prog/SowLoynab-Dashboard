@@ -12,7 +12,6 @@
 import { supabase } from './supabase'
 import { heute as heuteIso, datumPlus } from './datum'
 import { median } from './analyse'
-import { portalStand } from './portal'
 import { pilot, tageImMonat, type Erfolg, type Pilot, type PilotKunde } from './pilot'
 
 /** Die Uhrzeit, wenn wir nichts Besseres wissen. */
@@ -56,19 +55,12 @@ export function besteUhrzeit(videos: { views: number | null; posted_at: string |
   return `${String(Math.min(23, Math.max(6, m))).padStart(2, '0')}:00`
 }
 
-export interface EinplanErgebnis {
-  anzahl: number; tage: string[]; zeit: string; fehler: string | null
-  /** So viele warten noch auf die Freigabe des Kunden im Portal */
-  warten?: number
-}
+export interface EinplanErgebnis { anzahl: number; tage: string[]; zeit: string; fehler: string | null }
 
 /** Fertige Videos eines Kunden ohne Posting-Tag einplanen. nurIds: genau diese, sonst alle passenden. */
-/** Kunde mit Portal (0102): eingeplant wird nur, was er freigegeben hat. ohneFreigabe = bewusst trotzdem. */
-export async function einplanen(clientId: string, nurIds?: string[], ohneFreigabe = false): Promise<EinplanErgebnis> {
-  const portal = await portalStand(clientId)
-  const wartend = new Set(portal && !ohneFreigabe ? [...portal.ansehen, ...portal.bearbeitung] : [])
+export async function einplanen(clientId: string, nurIds?: string[]): Promise<EinplanErgebnis> {
   const heute = heuteIso()
-  const [{ data: offen, error }, { data: belegte }, { data: gepostet }, { data: auftraege, error: aFehler }] = await Promise.all([
+  const [{ data: offen, error }, { data: belegte }, { data: gepostet }, { data: auftraege, error: aFehler }, { data: portal }] = await Promise.all([
     supabase.from('videos').select('id, title, status, scheduled_date, produktion_stufe')
       .eq('client_id', clientId).is('deleted_at', null).neq('status', 'posted')
       .or(`status.in.(ready,planned),produktion_stufe.eq.fertig`),
@@ -77,21 +69,20 @@ export async function einplanen(clientId: string, nurIds?: string[], ohneFreigab
     supabase.from('videos').select('views, posted_at').eq('client_id', clientId).eq('status', 'posted').is('deleted_at', null)
       .not('views', 'is', null).order('views', { ascending: false }).limit(10),
     supabase.from('video_aenderungen').select('video_id').eq('client_id', clientId).is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
+    supabase.from('kunden_portale').select('id').eq('client_id', clientId).eq('aktiv', true).limit(1),
   ])
   if (aFehler) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: aFehler.message }
   if (error) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: error.message }
   // Nur Freigegebenes: was noch auf die Pruefung wartet, bekommt keinen Termin.
   // Eingeplantes in der Vergangenheit ist vermutlich raus -- das fragt "Nur du" nach.
-  const moeglich = ((offen ?? []) as { id: string; status: string; scheduled_date: string | null; produktion_stufe: string | null }[])
+  const videos = ((offen ?? []) as { id: string; status: string; scheduled_date: string | null; produktion_stufe: string | null }[])
     .filter((v) => !['pruefung', 'feinschliff'].includes(v.produktion_stufe ?? ''))
     // Schnitt oder Final laeuft noch -> erst wenn es wirklich da ist
     .filter((v) => !(auftraege ?? []).some((a) => a.video_id === v.id))
     .filter((v) => !nurIds || nurIds.includes(v.id))
     // Steht schon ein kuenftiger Tag dran, bleibt er; "planned" ist bereits eingeplant
     .filter((v) => !v.scheduled_date || v.status !== 'planned')
-  const videos = moeglich.filter((v) => !wartend.has(v.id))
-  const warten = moeglich.length - videos.length
-  if (videos.length === 0) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: null, warten }
+  if (videos.length === 0) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: null }
 
   // Fenster: bis Monatsende, mindestens eine Woche -- damit das Monatsziel
   // auch wirklich in diesem Monat landet.
@@ -99,21 +90,25 @@ export async function einplanen(clientId: string, nurIds?: string[], ohneFreigab
   const restTage = tage - Number(heute.slice(8, 10))
   const fenster = Math.max(7, restTage)
   const belegt = ((belegte ?? []) as { scheduled_date: string | null }[]).map((x) => x.scheduled_date!).filter(Boolean)
+  // Portal-Kunden: fruehestens in 3 Tagen, damit bis zur Frist (24 Stunden vorher) Zeit zum Ansehen bleibt
   const ohneTag = videos.filter((v) => !v.scheduled_date || v.scheduled_date < heute)
-  const neueTage = verteileTage(datumPlus(heute, 1), ohneTag.length, belegt, fenster)
+  const neueTage = verteileTage(datumPlus(heute, portal?.length ? 3 : 1), ohneTag.length, belegt, fenster)
   const termine = videos.map((v) => { const i = ohneTag.indexOf(v); return i < 0 ? v.scheduled_date! : neueTage[i] })
   const zeit = besteUhrzeit((gepostet ?? []) as { views: number | null; posted_at: string | null }[])
 
+  const gesetzt: string[] = []
   for (let i = 0; i < videos.length; i++) {
-    const { error: e } = await supabase.from('videos').update({
+    const { data: neu, error: e } = await supabase.from('videos').update({
       scheduled_date: termine[i], status: 'planned',
       ...(ohneTag.includes(videos[i]) ? { scheduled_time: zeit } : {}),
       prep_shot: true, prep_edited: true, prep_scheduled: true,
-    }).eq('id', videos[i].id)
-    if (e) return { anzahl: i, tage: termine.slice(0, i), zeit, fehler: e.message }
+      // Kam gerade ein Aenderungswunsch rein, bleibt das Video draussen
+    }).eq('id', videos[i].id).or('produktion_stufe.is.null,produktion_stufe.not.in.(pruefung,feinschliff)').select('id')
+    if (e) return { anzahl: gesetzt.length, tage: gesetzt, zeit, fehler: e.message }
+    if (neu?.length) gesetzt.push(termine[i])
   }
   window.dispatchEvent(new Event('daten-geaendert'))
-  return { anzahl: videos.length, tage: termine, zeit, fehler: null, warten }
+  return { anzahl: gesetzt.length, tage: gesetzt, zeit, fehler: null }
 }
 
 /** Aus einem Erfolg eine Idee machen. */

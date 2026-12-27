@@ -6,6 +6,8 @@ import { dropbox } from './medien'
 import { braucheFinal, IN_ARBEIT, type FlowVideo, type Kommentar, type Vorgabe } from './schnitt'
 
 export interface SVideo {
+  vorschau_am?: string | null
+  freigegeben_am?: string | null
   id: string
   title: string | null
   client_id: string
@@ -68,7 +70,7 @@ export interface SchnittDaten {
   warteschlange(): Promise<FlowVideo[]>
 }
 
-const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, schnitt_in_arbeit, chat_session, clients(name)'
+const VIDEO_FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, dropbox_pfad, archiv_pfad, video_url, vorschau_pfad, vorschau_version, vorschau_datei, vorschau_am, freigegeben_am, schnitt_in_arbeit, chat_session, clients(name)'
 const AUFTRAG_FELDER = 'id, art, status, chat_status, chat_weg, notiz, created_at'
 
 export const zahlen = (k: Kommentar): Kommentar => ({ ...k, sekunde: Number(k.sekunde), bis_sekunde: k.bis_sekunde == null ? null : Number(k.bis_sekunde) })
@@ -161,6 +163,8 @@ export const supabaseDaten: SchnittDaten = {
     return a
   },
   async freigeben(v, memberId) {
+    // Neue Fassung nach der Freigabe: erst zurueck auf Pruefen, sonst startet der Trigger 0094 kein neues Final
+    if (v.produktion_stufe === 'fertig') pruefe(await supabase.from('videos').update({ produktion_stufe: 'pruefung' }).eq('id', v.id))
     pruefe(await supabase.from('videos').update({
       produktion_stufe: 'fertig', schnitt_in_arbeit: false, freigegeben_am: new Date().toISOString(), freigegeben_von: memberId,
     }).eq('id', v.id))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auftragStand, portalBereich, type PortalVideo, type Rueckmeldung } from '../portalStand'
+import { aenderbar, auftragStand, portalBereich, postHindernis, wunschOffen, zuSpaet, type PortalVideo, type Rueckmeldung } from '../portalStand'
 import { nurDu, type NurDuEingang } from '../nurDu'
 
 const v = (x: Partial<PortalVideo> = {}): PortalVideo => ({ id: 'a', status: 'ready', produktion_stufe: 'fertig', vorschau_version: 5, freigegeben_am: '2026-12-20T10:00:00Z', ...x })
@@ -26,10 +26,43 @@ describe('portalBereich', () => {
   })
   it('die juengste Antwort zaehlt', () =>
     expect(portalBereich(v({ freigegeben_am: '2026-12-20T10:00:00Z' }), [r('freigabe', '2026-12-20T12:00:00Z'), WUNSCH])).toBe('bearbeitung'))
-  it('eingeplant und gepostet schlagen alles', () => {
-    expect(portalBereich(v({ status: 'planned' }), [WUNSCH])).toBe('eingeplant')
-    expect(portalBereich(v({ status: 'posted' }), [])).toBe('gepostet')
+  const JETZT = Date.parse('2026-12-27T10:00:00Z')
+  const plan = (x: Partial<PortalVideo> = {}) => v({ status: 'planned', scheduled_date: '2026-12-30', scheduled_time: '18:00:00', ...x })
+  const b = (x: PortalVideo, rm: Rueckmeldung[] = []) => portalBereich(x, rm, null, JETZT)
+  it('Eingeplantes bleibt ansehbar, bis der Kunde es freigibt', () => {
+    expect(b(plan())).toBe('ansehen')
+    expect(b(plan(), [r('freigabe', '2026-12-21T10:00:00Z')])).toBe('eingeplant')
+    expect(aenderbar(plan(), 'eingeplant', JETZT)).toBe(true)
   })
+  it('Wunsch zu Eingeplantem gilt, auch wenn der Abgleich es noch als geplant fuehrt', () => {
+    expect(b(plan(), [WUNSCH])).toBe('bearbeitung')
+    expect(wunschOffen(plan(), [WUNSCH])).toBe(true)
+  })
+  it('kurz vor dem Posten ist Schluss (deutsche Zeit, Winter und Sommer)', () => {
+    expect(zuSpaet(plan(), Date.parse('2026-12-29T16:59:00Z'))).toBe(false)
+    expect(zuSpaet(plan(), Date.parse('2026-12-29T17:00:00Z'))).toBe(true)
+    expect(zuSpaet(plan({ scheduled_date: '2026-07-01' }), Date.parse('2026-06-30T15:59:00Z'))).toBe(false)
+    expect(zuSpaet(plan({ scheduled_date: '2026-07-01' }), Date.parse('2026-06-30T16:00:00Z'))).toBe(true)
+    expect(b(plan({ scheduled_date: '2026-12-27', scheduled_time: '12:00:00' }))).toBe('eingeplant')
+    expect(aenderbar(plan({ scheduled_date: '2026-12-26' }), 'eingeplant', JETZT)).toBe(false)
+  })
+  it('was schon in Metricool liegt, ist fest, auch mit spaeterem Termin oder noch nicht als geplant gefuehrt', () => {
+    expect(b(plan({ in_metricool: true }))).toBe('eingeplant')
+    expect(b(v({ in_metricool: true }))).toBe('eingeplant')
+    expect(aenderbar(plan({ in_metricool: true }), 'eingeplant', JETZT)).toBe(false)
+  })
+  it('sagt, was zum Einplanen fehlt', () => {
+    const ok = { caption: 'Text', scheduled_time: '13:30', dropbox_pfad: '/Sow & Loynab Media/3 Zum Posten/Das Licht - A.mp4' }
+    expect(postHindernis(ok)).toBeNull()
+    expect(postHindernis({ ...ok, caption: ' ' })).toBe('Caption fehlt')
+    expect(postHindernis({ ...ok, dropbox_pfad: '/Sow & Loynab Media/2 In Arbeit/Das Licht - A' })).toBe('Fertige Datei fehlt')
+  })
+  it('ohne Vorschau nur der Termin', () => {
+    expect(b(plan({ vorschau_version: null }))).toBe('eingeplant')
+    expect(b(v({ vorschau_version: null }))).toBeNull()
+  })
+  it('Ungeprueftes zeigt auch eingeplant kein Video zum Freigeben', () => expect(b(plan({ produktion_stufe: 'pruefung' }))).toBe('eingeplant'))
+  it('gepostet schlaegt alles', () => expect(portalBereich(v({ status: 'posted' }), [WUNSCH])).toBe('gepostet'))
   it('fremde Antworten zaehlen nicht', () => expect(portalBereich(v(), [{ ...WUNSCH, video_id: 'b' }])).toBe('ansehen'))
   it('gescheiterte Auftraege laufen nicht', () => {
     expect(auftragStand([{ status: 'uebergeben', chat_status: 'fehler' }])).toBeNull()
@@ -41,10 +74,26 @@ describe('Heute-Liste und Kunden-Portal', () => {
   const basis = { tag: '2026-12-27', minuten: 600, jetzt: Date.parse('2026-12-27T10:00:00Z'), uploads: [], auftraege: [], rechnungen: [], leads: [], jobs: [],
     kunden: [{ id: 'k', name: 'K', logo_url: null, client_type: 'zahlend', ziel: 4, gepostet: 0, pausiert: false, metricool: true, naechster_dreh: null }],
     videos: ['a', 'b'].map((id) => ({ id, client_id: 'k', title: id, status: 'ready', produktion_stufe: 'fertig', scheduled_date: null, scheduled_time: null })) } as unknown as NurDuEingang
-  const einplanen = (beimKunden: string[]) => nurDu({ ...basis, beimKunden: new Set(beimKunden) }).schritte.filter((s) => s.art === 'einplanen')
-  it('schlaegt nur Freigegebenes zum Einplanen vor', () => {
-    expect(einplanen([])[0].videoIds).toEqual(['a', 'b'])
-    expect(einplanen(['a'])[0].videoIds).toEqual(['b'])
-    expect(einplanen(['a', 'b'])).toEqual([])
+  it('wartet beim Einplanen nicht auf den Kunden', () =>
+    expect(nurDu(basis).schritte.find((s) => s.art === 'einplanen')?.videoIds).toEqual(['a', 'b']))
+  const mit = (u: object, v: object = {}, k: object = {}) => nurDu({ ...basis,
+    kunden: [{ ...basis.kunden[0], ...k }], videos: [{ ...basis.videos[0], ...v }],
+    uploads: [{ client_id: 'k', video_id: 'a', datum: '2026-12-28', uhrzeit: '18:00:00', status: 'geplant', ueberholt_am: '2026-12-27T09:00:00Z', ...u }] }).schritte
+  it('warnt, solange die alte Fassung in Metricool steht, auch bei pausierten Kunden', () => {
+    expect(mit({}, { produktion_stufe: 'pruefung' })[0]).toMatchObject({ art: 'stoppen', ziel: '/schnitt/a' })
+    expect(mit({}, { produktion_stufe: 'pruefung' }, { pausiert: true })[0]).toMatchObject({ art: 'stoppen' })
+    expect(mit({ ueberholt_am: null }).some((s) => s.art === 'stoppen' || s.art === 'getauscht')).toBe(false)
+  })
+  it('warnt nach unserer neuen Freigabe weiter, bis getauscht ist', () =>
+    expect(mit({}, { freigegeben_am: '2026-12-27T09:30:00Z' })[0]).toMatchObject({ art: 'getauscht', aktion: 'Ist getauscht' }))
+  it('meldet, wenn die alte Fassung doch rausging', () =>
+    expect(mit({ status: 'veroeffentlicht', datum: '2026-12-26' })[0]).toMatchObject({ art: 'getauscht', aktion: 'Ist geklärt' }))
+})
+
+describe('neue Vorschau nach unserer Freigabe', () => {
+  it('bleibt fuer den Kunden unsichtbar', () => {
+    const neu = v({ freigegeben_am: '2026-12-20T10:00:00Z', vorschau_am: '2026-12-21T10:00:00Z' })
+    expect(portalBereich(neu, [])).toBeNull()
+    expect(aenderbar(neu, 'ansehen')).toBe(false)
   })
 })

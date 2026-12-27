@@ -1,11 +1,12 @@
 // Erfundene Daten fuer /vorschau/portal (nur beim Entwickeln).
 import type { KundenVideo, PortalZugang } from '../lib/portal'
 import { datumPlus, heute } from '../lib/datum'
+import { fristMs } from '../lib/portalStand'
 
 const v = (id: string, titel: string, bereich: KundenVideo['bereich'], x: Partial<KundenVideo> = {}): KundenVideo =>
-  ({ id, titel, bereich, version: 1, dauer: 42, datum: null, uhrzeit: null, abspielbar: bereich !== 'bearbeitung', link: null, ...x })
+  ({ id, titel, bereich, frist: x.datum && bereich !== 'gepostet' ? new Date(fristMs(x.datum, x.uhrzeit)).toISOString() : null, version: 1, dauer: 42, datum: null, uhrzeit: null, abspielbar: bereich !== 'bearbeitung', aenderbar: ['ansehen', 'freigegeben', 'eingeplant'].includes(bereich), link: null, ...x })
 let videos = [
-  ...['Lahmacun aus dem Steinofen', 'Mittagsangebot', 'Ein Tag in der Küche', 'Der längste Döner der Stadt'].map((t, i) => v(`a${i}`, t, 'ansehen', { dauer: 31 + i * 7 })),
+  ...['Lahmacun aus dem Steinofen', 'Mittagsangebot', 'Ein Tag in der Küche', 'Der längste Döner der Stadt'].map((t, i) => v(`a${i}`, t, 'ansehen', { dauer: 31 + i * 7, ...(i < 2 ? { datum: datumPlus(heute(), 3 + i), uhrzeit: '18:00:00' } : {}) })),
   v('b1', 'Neue Karte im Winter', 'bearbeitung'),
   v('c1', 'Baklava', 'eingeplant', { datum: datumPlus(heute(), 2), uhrzeit: '18:00:00' }), v('c2', 'Ayran-Test', 'eingeplant', { datum: datumPlus(heute(), 5), uhrzeit: '17:30:00' }),
   v('d1', 'Kundenstimmen', 'freigegeben'), v('e1', 'Eröffnung', 'gepostet', { datum: datumPlus(heute(), -3), link: 'https://www.instagram.com/' }),

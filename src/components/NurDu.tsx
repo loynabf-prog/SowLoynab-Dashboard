@@ -14,11 +14,11 @@ import { celebrate } from '../lib/confetti'
 import { alsGepostet } from '../lib/videoAktionen'
 import { einplanen } from '../lib/pilotAktionen'
 import { kurzDatum } from '../lib/pilot'
-import { rausBestaetigen, type Laeuft, type Schritt, type SchrittArt } from '../lib/nurDu'
+import { nochmalEinplanen, postGeklaert, rausBestaetigen, type Laeuft, type Schritt, type SchrittArt } from '../lib/nurDu'
 import '../styles/nurdu.css'
 
 const SYMBOL: Record<SchrittArt, LucideIcon> = {
-  fehler: AlertTriangle, posten: Send, bestaetigen: CircleHelp, metricool: AlertTriangle, pruefen: Eye,
+  stoppen: AlertTriangle, getauscht: AlertTriangle, klemmt: AlertTriangle, fehler: AlertTriangle, posten: Send, bestaetigen: CircleHelp, metricool: AlertTriangle, pruefen: Eye,
   einplanen: CalendarClock, drehen: Camera, haengt: Flame, rechnung: ReceiptEuro, leads: Target,
 }
 const MERKER = 'sl-spaeter'
@@ -40,7 +40,7 @@ function useSpaeter(): [Record<string, string>, (key: string | null) => void] {
 function Zeichen({ s }: { s: Schritt }) {
   const I = SYMBOL[s.art]
   if (!s.kunde) return <span className="nd-zeichen"><I strokeWidth={2.1} /></span>
-  return <span className="nd-logo"><LogoFrame name={s.kunde.name} logoUrl={s.kunde.logo} /><i className={['fehler', 'metricool'].includes(s.art) ? 'rot' : ''}><I strokeWidth={2.6} /></i></span>
+  return <span className="nd-logo"><LogoFrame name={s.kunde.name} logoUrl={s.kunde.logo} /><i className={['stoppen', 'getauscht', 'klemmt', 'fehler', 'metricool'].includes(s.art) ? 'rot' : ''}><I strokeWidth={2.6} /></i></span>
 }
 
 /** imKunden: in der Kundenakte -- ohne Ueberschrift, Logo und Stempeluhr, ohne Knopf auf die eigene Seite */
@@ -66,14 +66,21 @@ export function NurDuListe({ schritte, onNeu, imKunden }: { schritte: Schritt[];
   /** ids: nur diese Videos (Einzelknopf in der Namensliste), sonst die ganze Karte */
   async function tun(s: Schritt, ids: string[] = s.videoIds) {
     if (tut) return
-    if (!['posten', 'bestaetigen', 'einplanen'].includes(s.art)) { navigate(s.ziel); return }
+    if (!['posten', 'bestaetigen', 'einplanen', 'getauscht', 'klemmt'].includes(s.art)) { navigate(s.ziel); return }
+    if (s.art === 'klemmt' && !confirm('Hast du in Metricool nachgesehen, dass der Post dort NICHT steht? Sonst geht er doppelt raus.')) return
     setTut(ids.length === s.videoIds.length ? s.key : ids[0])
     try {
       let fehler: string | null = null
       if (s.art === 'einplanen') {
         const r = await einplanen(s.kunde!.id, ids)
         fehler = r.fehler
-        if (!fehler) toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}` : r.warten ? 'Wartet auf die Freigabe des Kunden' : 'Nichts zu verteilen – ein Schnitt-Auftrag ist noch offen')
+        if (!fehler) toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}` : 'Nichts zu verteilen – ein Schnitt-Auftrag ist noch offen')
+      } else if (s.art === 'getauscht') {
+        fehler = await postGeklaert(ids)
+        if (!fehler) toast('Erledigt')
+      } else if (s.art === 'klemmt') {
+        fehler = await nochmalEinplanen(ids[0])
+        if (!fehler) toast('Wird beim nächsten Lauf neu eingeplant')
       } else if (s.art === 'posten') {
         fehler = await alsGepostet({ id: ids[0] })
         if (!fehler) { celebrate(); toast('Gepostet') }
@@ -119,7 +126,7 @@ export function NurDuListe({ schritte, onNeu, imKunden }: { schritte: Schritt[];
           )}
           <div className="nd-knoepfe">
             {!(erste.art === 'posten' && sammel(erste)) && <button className="nd-los" disabled={!!tut} onClick={() => tun(erste)}>{tut === erste.key ? 'Moment …' : erste.aktion}</button>}
-            {['posten', 'bestaetigen', 'einplanen'].includes(erste.art) && erste.ziel !== `/client/${imKunden}` && <button className="nd-leise" onClick={() => navigate(erste.ziel)}>Ansehen</button>}
+            {['posten', 'bestaetigen', 'einplanen', 'getauscht', 'klemmt'].includes(erste.art) && erste.ziel !== `/client/${imKunden}` && <button className="nd-leise" onClick={() => navigate(erste.ziel)}>Ansehen</button>}
             <button className="nd-leise" onClick={() => spaeter(erste.key)}>Morgen</button>
           </div>
         </article>

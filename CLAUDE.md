@@ -27,9 +27,10 @@ Idee → Skript (`script` gefüllt) → Gedreht (`prep_shot`) → Schnitt (`prod
 - Keine neue Stufen-Logik in Seiten schreiben – immer `phaseVon` aus `lib/pipeline.ts` benutzen.
 
 ## Kunden-Portal (seit 27.12.2026)
-- Fertig und nicht eingeplant = liegt beim Kunden unter „Ansehen“. Freigabe gilt nur für die gesehene Fassung (`vorschau_version`).
+- **Es wird nie auf die Freigabe des Kunden gewartet.** Einplanen und Posten laufen normal weiter. Der Kunde kann fertige und eingeplante Videos bis 24 Stunden vor dem Posten (`SPERRE_STUNDEN`) noch ändern lassen. Freigegebenes verschwindet aus „Ansehen“; die Freigabe gilt nur für die gesehene Fassung (`vorschau_version`).
+- **24-Stunden-Regel (0104/0105):** In Metricool soll ein Video von Portal-Kunden erst 24 Stunden vor dem Termin, ab dann kann der Kunde nichts mehr ändern. Einplanen läuft über `portal_einplanen_lauf` / `_start` / `_fertig` / `_fehler`; jede Zeile in `portal_einplanung` sperrt einen zweiten Versuch (Doppelpost-Schutz). **Die Cloud-Aufgabe dafür läuft noch nicht** – bis dahin Portal-Kunden von Hand einplanen.
+- Kundenwunsch: Video geht auf `ready` + `pruefung` zurück, der Termin bleibt; nach unserer Freigabe und dem neuen Final geht es von selbst wieder auf `planned`. Wunsch und Freigabe schreiben nur `portal_wunsch` / `portal_freigabe`.
 - Ein Wunsch des Kunden landet als Sprachnachricht im Korrektur-Player bei Fassie, **nie direkt beim Schnitt-Chat**. Erst Fassie schickt die Korrektur ab; dabei holt `holeAusArchiv` den Projektordner zurück nach `2 In Arbeit`.
-- `einplanen()` nimmt bei Kunden mit Portal nur Freigegebenes.
 - Edge Function `kunden-portal` benutzt `src/lib/phase.ts` und `src/lib/portalStand.ts`. Nach Änderungen daran neu einspielen: `supabase functions deploy kunden-portal --no-verify-jwt --use-api --yes --project-ref kxrbeyecsdvejhvxtrin`.
 
 ## Prüfen vor dem Hochladen

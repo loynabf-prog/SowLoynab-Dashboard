@@ -38,6 +38,9 @@
 .kp-kachel time { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 8px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
 .kp-kachel strong { display: block; margin-top: 7px; font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 
+.kp-kachel small { display: block; margin-top: 2px; font-size: 14px; color: var(--kp-farbe); font-weight: 600; line-height: 1.3; }
+.kp-kachel small.frist { color: var(--kp-leise); font-weight: 400; }
+
 .kp-liste, .kp-uploads { list-style: none; margin: 0; padding: 0; }
 .kp-liste li > * { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 0; text-align: left; text-decoration: none; }
 .kp-liste li + li, .kp-uploads li + li { border-top: 1px solid var(--kp-flaeche); }
@@ -78,7 +81,9 @@
 .kp-haken { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--kp-hell); color: #062022; }
 .kp-kino-kopf { padding: 8px 14px 6px; }
 .kp-kino-kopf > div:last-child { display: flex; align-items: center; gap: 12px; }
-.kp-kino-kopf strong { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kp-kino-kopf > div:last-child > span { flex: 1; min-width: 0; }
+.kp-kino-kopf small { display: block; font-size: 14px; color: var(--kp-hell); }
+.kp-kino-kopf strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kp-kino-kopf > div:last-child button { width: 44px; height: 44px; display: grid; place-items: center; margin-right: -8px; }
 /* Ein Strich je Video: zeigt, wo man ist und was man geantwortet hat */
 .kp-striche { display: flex; gap: 4px; }

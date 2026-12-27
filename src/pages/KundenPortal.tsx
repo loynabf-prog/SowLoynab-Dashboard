@@ -1,6 +1,7 @@
 // Kunden-Portal /portal/:token (0102) – die eigene App des Kunden, ohne Login.
 // Vier Bereiche: Ansehen, In Arbeit, Fertig, Hochladen. Ein Video laeuft im
 // Vollbild; darunter stehen genau zwei Antworten: Ändern (einsprechen) oder Freigeben.
+// Der Kunde MUSS nichts tun: ohne Antwort geht das Video wie geplant raus.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -17,6 +18,8 @@ type Antwort = 'frei' | 'aendern'
 
 const mal = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`
 const tagText = (iso: string) => new Date(iso.length > 10 ? iso : `${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })
+const kommt = (v: KundenVideo) => `Kommt ${tagText(v.datum!)}${v.uhrzeit ? `, ${v.uhrzeit.slice(0, 5)} Uhr` : ''}`
+const bis = (v: KundenVideo) => v.frist ? `Ändern bis ${new Date(v.frist).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} Uhr` : null
 const alsApp = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {}) {
@@ -62,9 +65,10 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
   )
 
   const von = (...b: KundenVideo['bereich'][]) => d.videos.filter((v) => b.includes(v.bereich))
-  const ansehen = von('ansehen').sort((a, b) => a.titel.localeCompare(b.titel, 'de', { numeric: true }))
+  // Was zuerst rausgeht, steht vorne
+  const ansehen = von('ansehen').sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? '') || a.titel.localeCompare(b.titel, 'de', { numeric: true }))
   const arbeit = von('bearbeitung')
-  const eingeplant = von('eingeplant').sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? ''))
+  const eingeplant = von('eingeplant', 'ansehen').filter((v) => v.bereich === 'eingeplant' || v.datum).sort((a, b) => (a.datum ?? '9').localeCompare(b.datum ?? '9') || (a.uhrzeit ?? '').localeCompare(b.uhrzeit ?? ''))
   const freigegeben = von('freigegeben')
   const gepostet = von('gepostet').sort((a, b) => (b.datum ?? '').localeCompare(a.datum ?? ''))
   const zeige = (liste: KundenVideo[], v: KundenVideo) => setOffen({ liste, start: Math.max(0, liste.indexOf(v)) })
@@ -87,9 +91,10 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
       <main>
         {reiter === 'ansehen' && (
           <>
-            <h1>{ansehen.length ? `${mal(ansehen.length, 'Video wartet', 'Videos warten')} auf dich` : 'Alles angeschaut'}</h1>
+            <h1>{ansehen.length ? `${mal(ansehen.length, 'neues Video', 'neue Videos')}` : 'Alles angeschaut'}</h1>
             {ansehen.length > 0 ? (
               <>
+                <p className="kp-satz">Gefällt dir alles, musst du nichts tun. Soll etwas anders werden, sag es uns bis 24 Stunden vor dem Posten.</p>
                 <button className="kp-knopf kp-gross" onClick={() => zeige(ansehen, ansehen[0])}><Play size={20} fill="currentColor" />{ansehen.length === 1 ? 'Jetzt ansehen' : 'Nacheinander ansehen'}</button>
                 <div className="kp-raster">
                   {ansehen.map((v) => <Kachel key={v.id} v={v} bild={bilder[v.id]} onClick={() => zeige(ansehen, v)} />)}
@@ -113,7 +118,7 @@ export default function KundenPortal({ zugang }: { zugang?: PortalZugang } = {})
             <h1>{eingeplant.length ? `${mal(eingeplant.length, 'Video ist', 'Videos sind')} eingeplant` : 'Noch nichts eingeplant'}</h1>
             {!eingeplant.length && <p className="kp-satz">Hier steht, welches Video an welchem Tag gepostet wird.</p>}
             <ul className="kp-liste">{eingeplant.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} onClick={v.abspielbar ? () => zeige([v], v) : undefined}
-              unter={v.datum ? `Kommt ${tagText(v.datum)}${v.uhrzeit ? `, ${v.uhrzeit.slice(0, 5)} Uhr` : ''}` : 'Termin folgt'} betont />)}</ul>
+              unter={v.datum ? kommt(v) : 'Termin folgt'} betont />)}</ul>
             {freigegeben.length > 0 && <><h2>Freigegeben, Termin folgt</h2>
               <ul className="kp-liste">{freigegeben.map((v) => <Zeile key={v.id} v={v} bild={bilder[v.id]} onClick={() => zeige([v], v)} unter="Von dir freigegeben" />)}</ul></>}
             {gepostet.length > 0 && <><h2>Zuletzt gepostet</h2>
@@ -143,6 +148,8 @@ function Kachel({ v, bild, onClick }: { v: KundenVideo; bild?: string; onClick: 
     <button className="kp-kachel" onClick={onClick}>
       <span className="kp-bild">{bild ? <img src={bild} alt="" /> : <Play size={26} />}{v.dauer != null && <time>{zeit(v.dauer)}</time>}</span>
       <strong>{v.titel}</strong>
+      {v.datum && <small>{kommt(v)}</small>}
+      {bis(v) && <small className="frist">{bis(v)}</small>}
     </button>
   )
 }
@@ -150,7 +157,7 @@ function Kachel({ v, bild, onClick }: { v: KundenVideo; bild?: string; onClick: 
 function Zeile({ v, bild, unter, onClick, href, betont }: { v: KundenVideo; bild?: string; unter: string; onClick?: () => void; href?: string | null; betont?: boolean }) {
   const innen = <>
     <span className="kp-bild">{bild ? <img src={bild} alt="" /> : <Clapperboard size={18} />}</span>
-    <span className="kp-zeile-text"><strong>{v.titel}</strong><small className={betont ? 'betont' : ''}>{unter}</small></span>
+    <span className="kp-zeile-text"><strong>{v.titel}</strong><small className={betont ? 'betont' : ''}>{unter}</small>{betont && bis(v) && <small>{bis(v)}</small>}</span>
     {href ? <ExternalLink size={18} aria-label="Post öffnen" /> : onClick ? <Play size={18} aria-label="Ansehen" /> : null}
   </>
   return <li>{href && /^https:\/\//.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{innen}</a> : onClick ? <button onClick={onClick}>{innen}</button> : <div>{innen}</div>}</li>
@@ -172,7 +179,7 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
   const film = useRef<HTMLVideoElement>(null)
   const v = liste[i]
   const antwort = antworten[v.id]
-  const antwortbar = v.bereich === 'ansehen' || v.bereich === 'freigegeben'
+  const antwortbar = v.aenderbar
   const fertig = liste.every((x) => antworten[x.id])
 
   useEffect(() => {
@@ -223,7 +230,7 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
         {liste.length > 1 && <div className="kp-striche">{liste.map((x, n) => (
           <button key={x.id} className={`${antworten[x.id] ?? ''} ${n === i ? 'jetzt' : ''}`} onClick={() => setI(n)} aria-label={`Video ${n + 1}: ${x.titel}`} />
         ))}</div>}
-        <div><strong>{v.titel}</strong><button onClick={onZu} aria-label="Schließen"><X size={24} /></button></div>
+        <div><span><strong>{v.titel}</strong>{v.datum && v.bereich !== 'gepostet' && <small>{[kommt(v), bis(v)].filter(Boolean).join('. ')}</small>}</span><button onClick={onZu} aria-label="Schließen"><X size={24} /></button></div>
       </div>
 
       <div className="kp-film" onClick={umschalten}>
@@ -245,7 +252,7 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
         {fehler && <p className="kp-warnung" role="alert">{fehler} <button onClick={() => setVersuch((x) => x + 1)}>Neu laden</button></p>}
         {antwortbar && !antwort && (
           <div className="kp-antworten">
-            <button className="aendern" disabled={busy} onClick={() => { film.current?.pause(); setWunsch(true) }}><Mic size={20} />{v.bereich === 'freigegeben' ? 'Doch ändern' : 'Ändern'}</button>
+            <button className="aendern" disabled={busy} onClick={() => { film.current?.pause(); setWunsch(true) }}><Mic size={20} />{v.bereich === 'ansehen' ? 'Ändern' : 'Doch ändern'}</button>
             {v.bereich === 'ansehen' && <button className="frei" disabled={busy} onClick={freigeben}>{busy ? <Loader2 className="kp-dreht" size={20} /> : <Check size={20} />}Freigeben</button>}
           </div>
         )}
@@ -421,7 +428,7 @@ function HomeHinweis() {
     <aside className="kp-home">
       <div><strong>Leg dir das als App aufs Handy</strong>
         {install ? <button className="kp-text-knopf" onClick={() => { install.prompt(); weg() }}>Jetzt hinzufügen</button>
-          : <p>Tippe unten auf <Share size={16} aria-label="Teilen" /> und dann auf „Zum Home-Bildschirm“.</p>}</div>
+          : <p>Tippe {/CriOS/.test(navigator.userAgent) ? 'neben der Adresse' : 'unten'} auf <Share size={16} aria-label="Teilen" /> und dann auf „Zum Home-Bildschirm“.</p>}</div>
       <button onClick={weg} aria-label="Hinweis schließen"><X size={18} /></button>
     </aside>
   )

@@ -4,7 +4,7 @@ import { ablaeufe, automatikSatz, leerGelaufen, type AutomatikEingang } from '..
 const jetzt = Date.parse('2026-12-22T14:00:00Z')
 const vor = (h: number) => new Date(jetzt - h * 3600_000).toISOString()
 const gut = (job: string, h = 2) => ({ job, last_ok: vor(h), last_error: null, detail: null })
-const alle = ['metricool-sync', 'posts-abgleich', 'fetch-post-links', 'refresh-stats', 'refresh-account-stats', 'lexware-sync'].map((j) => gut(j))
+const alle = ['metricool-sync', 'portal-einplanen', 'posts-abgleich', 'fetch-post-links', 'refresh-stats', 'refresh-account-stats', 'lexware-sync'].map((j) => gut(j))
 const e = (p: Partial<AutomatikEingang> = {}): AutomatikEingang => ({ jetzt, status: alle, auftraege: [], eingeplant: 4, ...p })
 const ersetzt = (job: string, p: object) => alle.map((s) => (s.job === job ? { ...s, ...p } : s))
 
