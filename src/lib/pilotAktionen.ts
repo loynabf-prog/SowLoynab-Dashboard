@@ -12,6 +12,7 @@
 import { supabase } from './supabase'
 import { heute as heuteIso, datumPlus } from './datum'
 import { median } from './analyse'
+import { portalStand } from './portal'
 import { pilot, tageImMonat, type Erfolg, type Pilot, type PilotKunde } from './pilot'
 
 /** Die Uhrzeit, wenn wir nichts Besseres wissen. */
@@ -55,10 +56,17 @@ export function besteUhrzeit(videos: { views: number | null; posted_at: string |
   return `${String(Math.min(23, Math.max(6, m))).padStart(2, '0')}:00`
 }
 
-export interface EinplanErgebnis { anzahl: number; tage: string[]; zeit: string; fehler: string | null }
+export interface EinplanErgebnis {
+  anzahl: number; tage: string[]; zeit: string; fehler: string | null
+  /** So viele warten noch auf die Freigabe des Kunden im Portal */
+  warten?: number
+}
 
 /** Fertige Videos eines Kunden ohne Posting-Tag einplanen. nurIds: genau diese, sonst alle passenden. */
-export async function einplanen(clientId: string, nurIds?: string[]): Promise<EinplanErgebnis> {
+/** Kunde mit Portal (0102): eingeplant wird nur, was er freigegeben hat. ohneFreigabe = bewusst trotzdem. */
+export async function einplanen(clientId: string, nurIds?: string[], ohneFreigabe = false): Promise<EinplanErgebnis> {
+  const portal = await portalStand(clientId)
+  const wartend = new Set(portal && !ohneFreigabe ? [...portal.ansehen, ...portal.bearbeitung] : [])
   const heute = heuteIso()
   const [{ data: offen, error }, { data: belegte }, { data: gepostet }, { data: auftraege, error: aFehler }] = await Promise.all([
     supabase.from('videos').select('id, title, status, scheduled_date, produktion_stufe')
@@ -74,14 +82,16 @@ export async function einplanen(clientId: string, nurIds?: string[]): Promise<Ei
   if (error) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: error.message }
   // Nur Freigegebenes: was noch auf die Pruefung wartet, bekommt keinen Termin.
   // Eingeplantes in der Vergangenheit ist vermutlich raus -- das fragt "Nur du" nach.
-  const videos = ((offen ?? []) as { id: string; status: string; scheduled_date: string | null; produktion_stufe: string | null }[])
+  const moeglich = ((offen ?? []) as { id: string; status: string; scheduled_date: string | null; produktion_stufe: string | null }[])
     .filter((v) => !['pruefung', 'feinschliff'].includes(v.produktion_stufe ?? ''))
     // Schnitt oder Final laeuft noch -> erst wenn es wirklich da ist
     .filter((v) => !(auftraege ?? []).some((a) => a.video_id === v.id))
     .filter((v) => !nurIds || nurIds.includes(v.id))
     // Steht schon ein kuenftiger Tag dran, bleibt er; "planned" ist bereits eingeplant
     .filter((v) => !v.scheduled_date || v.status !== 'planned')
-  if (videos.length === 0) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: null }
+  const videos = moeglich.filter((v) => !wartend.has(v.id))
+  const warten = moeglich.length - videos.length
+  if (videos.length === 0) return { anzahl: 0, tage: [], zeit: STANDARD_ZEIT, fehler: null, warten }
 
   // Fenster: bis Monatsende, mindestens eine Woche -- damit das Monatsziel
   // auch wirklich in diesem Monat landet.
@@ -103,7 +113,7 @@ export async function einplanen(clientId: string, nurIds?: string[]): Promise<Ei
     if (e) return { anzahl: i, tage: termine.slice(0, i), zeit, fehler: e.message }
   }
   window.dispatchEvent(new Event('daten-geaendert'))
-  return { anzahl: videos.length, tage: termine, zeit, fehler: null }
+  return { anzahl: videos.length, tage: termine, zeit, fehler: null, warten }
 }
 
 /** Aus einem Erfolg eine Idee machen. */

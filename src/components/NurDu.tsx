@@ -73,7 +73,7 @@ export function NurDuListe({ schritte, onNeu, imKunden }: { schritte: Schritt[];
       if (s.art === 'einplanen') {
         const r = await einplanen(s.kunde!.id, ids)
         fehler = r.fehler
-        if (!fehler) toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}` : 'Nichts zu verteilen – ein Schnitt-Auftrag ist noch offen')
+        if (!fehler) toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}` : r.warten ? 'Wartet auf die Freigabe des Kunden' : 'Nichts zu verteilen – ein Schnitt-Auftrag ist noch offen')
       } else if (s.art === 'posten') {
         fehler = await alsGepostet({ id: ids[0] })
         if (!fehler) { celebrate(); toast('Gepostet') }

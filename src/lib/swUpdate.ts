@@ -2,6 +2,8 @@
 // Wenn eine neue Version deployt wurde, wird das der App gemeldet, damit sie
 // eine „Aktualisieren"-Leiste zeigt (kein manuelles App-Schließen mehr nötig).
 
+import { istBeschaeftigt } from './beschaeftigt'
+
 let updated = false
 const subs = new Set<() => void>()
 
@@ -26,6 +28,7 @@ async function pruefeVersion() {
 function stillNeuLaden() {
   const aktiv = document.activeElement?.tagName
   if (aktiv === 'TEXTAREA' || aktiv === 'INPUT') return
+  if (istBeschaeftigt()) return // Upload oder Aufnahme im Kunden-Portal
   window.location.reload()
 }
 

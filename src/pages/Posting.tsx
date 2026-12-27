@@ -150,11 +150,14 @@ export default function Posting({ demo }: { demo?: PlanDaten } = {}) {
     if (verteilt) return
     setVerteilt(kundeId)
     let r: Awaited<ReturnType<typeof einplanen>>
-    try { r = await einplanen(kundeId, ids) }
+    try {
+      r = await einplanen(kundeId, ids)
+      if (!r.fehler && !r.anzahl && r.warten && confirm(`${kunden.get(kundeId)?.name ?? 'Der Kunde'} hat ${r.warten === 1 ? 'das Video' : `die ${r.warten} Videos`} im Portal noch nicht freigegeben. Trotzdem Tage verteilen?`)) r = await einplanen(kundeId, ids, true)
+    }
     catch (e) { toast('Konnte nicht verteilen: ' + ((e as Error)?.message || 'keine Verbindung')); laden(); return }
     finally { setVerteilt(null) }
     if (r.fehler) toast('Konnte nicht verteilen: ' + r.fehler)
-    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${kunden.get(kundeId)?.metricool_brand_id ? ' – jetzt noch in Metricool eintragen' : ''}` : 'Nichts zu verteilen')
+    else toast(r.anzahl ? `Verteilt auf ${r.tage.map(kurzDatum).join(', ')}${kunden.get(kundeId)?.metricool_brand_id ? ' – jetzt noch in Metricool eintragen' : ''}` : r.warten ? 'Wartet auf die Freigabe des Kunden' : 'Nichts zu verteilen')
     laden()
   }
 

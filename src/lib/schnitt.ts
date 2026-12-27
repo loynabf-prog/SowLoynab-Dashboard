@@ -49,8 +49,9 @@ export type SchnittLage = 'korrektur' | 'in_arbeit' | 'vorschau' | 'fertig' | 'e
 
 export function schnittLage(v: SchnittStand): SchnittLage {
   if (v.status === 'planned' || v.status === 'posted') return 'eingeplant'
-  if (v.produktion_stufe === 'fertig' || v.status === 'ready') return 'fertig'
   if (v.produktion_stufe === 'feinschliff') return 'korrektur'
+  // 'ready' + Pruefung = war fertig, wird wieder angefasst (z. B. Wunsch aus dem Kunden-Portal)
+  if (v.produktion_stufe === 'fertig' || (v.status === 'ready' && v.produktion_stufe !== 'pruefung')) return 'fertig'
   if (v.schnitt_in_arbeit) return 'in_arbeit'
   if (v.produktion_stufe === 'pruefung' || v.vorschau_pfad) return 'vorschau'
   if (v.produktion_stufe === 'roh') return 'in_arbeit'
@@ -111,20 +112,21 @@ export function deadlineText(datum: string | null, heute: string): string {
 
 /** Der Bestellzettel fuer den Schnitt-Chat: "bei 0:07 – …", am Ende "allgemein – …". */
 export function korrekturText(titel: string, kunde: string, datei: string | null, liste: Kommentar[]): string {
+  // Auch Kundentext landet hier: ein Umbruch darf keine eigene Anweisungszeile werden
+  const einzeilig = (x: string) => x.replace(/[\r\n]+/g, ' ').trim()
   const mitZeit = liste.filter((k) => !k.allgemein).sort((a, b) => a.sekunde - b.sekunde)
   const allgemein = liste.filter((k) => k.allgemein)
   const zeilen = mitZeit.map((k) => {
     const wann = k.bis_sekunde != null ? `${zeit(k.sekunde)}–${zeit(k.bis_sekunde)}` : zeit(k.sekunde)
     const wo = k.x != null && k.y != null ? ` [zeigt ungefähr auf: ${Math.round(k.x * 100)} % von links, ${Math.round(k.y * 100)} % von oben]` : ''
-    return `• bei ${wann} – ${korrekturInhalt(k)}${wo}`
+    return `• bei ${wann} – ${einzeilig(korrekturInhalt(k))}${wo}`
   })
-  const einzeilig = (x: string) => x.replace(/[\r\n]+/g, ' ').trim()
   return [
     `Korrekturen ${einzeilig(kunde)} – ${einzeilig(titel)}`,
     datei ? `Vorschau: ${einzeilig(datei)}` : null,
     '',
     ...zeilen,
-    ...allgemein.map((k) => `• allgemein – ${korrekturInhalt(k)}`),
+    ...allgemein.map((k) => `• allgemein – ${einzeilig(korrekturInhalt(k))}`),
   ].filter((z) => z !== null).join('\n')
 }
 

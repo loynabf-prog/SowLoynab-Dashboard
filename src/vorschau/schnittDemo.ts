@@ -44,6 +44,7 @@ export function baueSchnittDemo(): SchnittDaten {
     },
     async vorgabeUeberspringen(id) { erledigt.add(id) },
     async vorgabeBeenden(id) { vorgaben = vorgaben.filter((g) => g.id !== id) },
+    tonLink: async () => '',
     async abschicken(_v, zettel, ids, vorgabeIds = []) {
       vorgabeIds.forEach((g) => erledigt.add(g))
       console.log('[Demo] Auftrag an den Schnitt-Chat:\n' + zettel)

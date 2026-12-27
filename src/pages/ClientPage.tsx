@@ -13,6 +13,7 @@ import {
   type VideoIdea,
   type Inspiration,
 } from '../lib/types'
+import PortalKarte from '../components/PortalKarte'
 import VideoCard from '../components/VideoCard'
 import LogoFrame from '../components/LogoFrame'
 import LogoCropper from '../components/LogoCropper'
@@ -656,6 +657,8 @@ export default function ClientPage() {
         videos: sichtbar,
         mitVertrag: artVon(client.client_type) === 'zahlend' || artVon(client.client_type) === 'eigen',
       })} />
+
+      <PortalKarte client={client} stand={videos} />
 
 
       {client.notes && (

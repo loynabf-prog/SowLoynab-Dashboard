@@ -18,3 +18,13 @@
 .kj-stand button:focus-visible, .kj-wissen summary:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
 @media (max-width: 640px) { .kj-stand { grid-template-columns: 1fr; } .kj-stand > div { min-height: 56px; } }
 @media (prefers-reduced-motion: reduce) { .kj-wissen summary svg { transition: none; } }
+
+/* Kunden-Portal in der Kundenakte (0102) */
+.portal-karte { margin: 16px 0; }
+.portal-karte h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.portal-karte p { margin: 0 0 12px; }
+.portal-karte small { color: var(--text-dim); }
+.portal-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.portal-schalter { display: flex; align-items: center; gap: 10px; margin-top: 14px; min-height: 40px; }
+.portal-schalter input { width: 20px; height: 20px; flex: none; }
+.portal-weg { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 14px; color: var(--text-dim); text-decoration: underline; cursor: pointer; }

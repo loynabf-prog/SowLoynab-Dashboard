@@ -8,6 +8,8 @@ import Produktion from '../pages/Produktion'
 import SchnittRaum from '../pages/SchnittRaum'
 import Overview from '../pages/Overview'
 import { nurDu, type NVideo } from '../lib/nurDu'
+import KundenPortal from '../pages/KundenPortal'
+import { portalDemo } from './portalDemo'
 import '../styles/start.css'
 import { baueSchnittDemo } from './schnittDemo'
 import TerminModal from '../components/TerminModal'
@@ -104,6 +106,7 @@ export default function Vorschau() {
   if (seite) return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}>{seite}</div></div>
   if (was === 'heute') return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}><Overview demo={heuteDemo} /></div></div>
   if (was === 'schnitt') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittRaum daten={schnittDemo} demoId="demo" /></div>
+  if (was === 'portal') return <KundenPortal zugang={portalDemo} />
   if (was === 'tv') return <Fernseher demo={demo} />
   if (was === 'kalender') {
     // naechster Montag als gewaehlter Tag -- so sieht man eine kommende Woche mit "beide frei"

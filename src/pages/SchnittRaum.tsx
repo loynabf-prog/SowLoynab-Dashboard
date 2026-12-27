@@ -233,13 +233,23 @@ const Eingabe = forwardRef<EingabeSteuerung, {
   )
 })
 
-const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoeschen, onAendern, onMerken }: {
+/** Sprachaufnahme anhoeren: Link erst beim Antippen holen. */
+function Anhoeren({ pfad, tonLink, gross }: { pfad: string; tonLink: (pfad: string) => Promise<string>; gross: boolean }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [fehler, setFehler] = useState(false)
+  const los = () => { document.querySelectorAll('video').forEach((f) => f.pause()); setFehler(false); tonLink(pfad).then(setUrl).catch(() => setFehler(true)) }
+  if (url) return <audio src={url} controls autoPlay />
+  return <button className={`sr-anhoeren ${gross ? '' : 'leise'}`} onClick={los}><Play size={gross ? 15 : 11} fill="currentColor" />{fehler ? 'Lädt nicht, nochmal' : 'Anhören'}</button>
+}
+
+const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoeschen, onAendern, onMerken, tonLink }: {
   k: Kommentar
   jetzt: boolean
   onSpringe: (k: Kommentar) => void
   onLoeschen: (k: Kommentar) => void
   onAendern: (k: Kommentar, text: string) => void
   onMerken?: (k: Kommentar) => void
+  tonLink: (pfad: string) => Promise<string>
 }) {
   const [bearbeiten, setBearbeiten] = useState(false)
   const [text, setText] = useState(k.text)
@@ -269,6 +279,7 @@ const KorrekturZeile = memo(function KorrekturZeile({ k, jetzt, onSpringe, onLoe
           {k.erledigt ? 'erledigt' : k.aenderung_id ? 'abgeschickt' : 'neu'}
           {k.vorschau_version ? ` · v${k.vorschau_version}` : ''}
         </small>
+        {k.audio_pfad && <div><Anhoeren pfad={k.audio_pfad} tonLink={tonLink} gross={!!k.kunde_name} /></div>}
       </div>
       {onMerken && !bearbeiten && !umschreiben && k.text.trim() && <button className="sr-k-weg" onClick={() => onMerken(k)} title="Für alle Videos der Serie merken"><Bookmark size={14} /></button>}
       {!k.erledigt && !bearbeiten && !umschreiben && <button className="sr-k-weg" onClick={() => setBearbeiten(true)} title="Bearbeiten"><Pencil size={14} /></button>}
@@ -771,16 +782,20 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
     // Whisper ist meist nach 2-3 s fertig -> kurz warten statt nachzufragen (max. 30 s)
     let liste = neu
     if (wartetAufText) {
+      // Nur mitschicken, was beim Klick schon da war -- ein Kundenwunsch kann jederzeit dazukommen
+      const dabei = new Set(neu.map((k) => k.id))
+      const vomKundenOffen = neu.some((k) => k.kunde_name && (k.transkript_status === 'wartet' || k.transkript_status === 'laeuft'))
       setHinweis('Whisper schreibt noch um – schicke gleich ab …')
       const bis = Date.now() + 30_000
       while (Date.now() < bis) {
         await new Promise((r) => setTimeout(r, 1500))
         const frisch = await daten.ladeKommentare(id)
         setKommentare(frisch)
-        liste = frisch.filter((k) => !k.erledigt && !k.aenderung_id)
+        liste = frisch.filter((k) => dabei.has(k.id) && !k.erledigt && !k.aenderung_id)
         if (!liste.some((k) => k.transkript_status === 'wartet' || k.transkript_status === 'laeuft')) break
       }
       setHinweis('')
+      if (vomKundenOffen) { setBusy(false); setHinweis('Der Kundenwunsch steht jetzt als Text da. Kurz drüberlesen, dann nochmal abschicken.'); return }
     }
     const kunde = video.clients?.name ?? 'Kunde'
     const zettel = korrekturText(video.title ?? 'Video', kunde, ausSpeicher ? `v${geladenVersion} (${video.vorschau_datei ?? 'Vorschau'})` : datei, liste) + vorgabenText(mitgehende)
@@ -1125,12 +1140,12 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
           <div className="sr-liste" id="sr-korrekturen">
             <div className="sr-liste-kopf"><h3>Korrekturen</h3><span>{mitZeit.length} mit Zeit{neu.length ? ` · ${neu.length} neu` : ''}</span></div>
             {mitZeit.length === 0 && <p className="muted sr-leer">Noch nichts. Tipp aufs Video (oder Leertaste), sag was nicht passt, nochmal tippen – weiter geht's.</p>}
-            {mitZeit.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
+            {mitZeit.map((k) => <KorrekturZeile tonLink={daten.tonLink} key={k.id} k={k} jetzt={k.id === jetztId} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
           </div>
 
           <div className="sr-liste">
             <div className="sr-liste-kopf"><h3>Allgemein</h3><span>Ton, Musik, Tempo …</span></div>
-            {allgemeine.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
+            {allgemeine.map((k) => <KorrekturZeile tonLink={daten.tonLink} key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
             <div className="sr-allgemein-eingabe">
               <Eingabe platzhalter="z. B. Musik leiser, Tempo am Anfang höher" onSpeichern={(text, audio, vorl) => speichere(text, audio, true, vorl)} busy={busy} schnell={schnellKnoepfe(true)} />
             </div>
@@ -1139,7 +1154,7 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
           {erledigte.length > 0 && (
             <div className="sr-liste">
               <button className="sr-erl-knopf" onClick={() => setZeigeErledigt((x) => !x)}>{zeigeErledigt ? 'Erledigte ausblenden' : `${erledigte.length} erledigt (frühere Runden)`}</button>
-              {zeigeErledigt && erledigte.map((k) => <KorrekturZeile key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
+              {zeigeErledigt && erledigte.map((k) => <KorrekturZeile tonLink={daten.tonLink} key={k.id} k={k} jetzt={false} onSpringe={springeZu} onLoeschen={loeschen} onAendern={aendern} onMerken={setMerkeK} />)}
             </div>
           )}
 

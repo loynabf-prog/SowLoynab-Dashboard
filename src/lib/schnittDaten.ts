@@ -2,7 +2,8 @@
 // supabaseDaten (echt) und eine Demo in src/vorschau (lokal ohne Login testen).
 
 import { supabase } from './supabase'
-import { braucheFinal, type FlowVideo, type Kommentar, type Vorgabe } from './schnitt'
+import { dropbox } from './medien'
+import { braucheFinal, IN_ARBEIT, type FlowVideo, type Kommentar, type Vorgabe } from './schnitt'
 
 export interface SVideo {
   id: string
@@ -52,6 +53,8 @@ export interface SchnittDaten {
   neueKorrektur(k: NeueKorrektur): Promise<void>
   aendereText(id: string, text: string): Promise<void>
   loesche(k: Kommentar): Promise<void>
+  /** Kurzlebiger Link zum Anhoeren einer Sprachaufnahme */
+  tonLink(pfad: string): Promise<string>
   abschicken(v: SVideo, zettel: string, kommentarIds: string[], vorgabeIds?: string[]): Promise<SAuftrag>
   freigeben(v: SVideo, memberId: string | null): Promise<void>
   /** Gemerkte Korrekturen des Kunden + welche davon dieses Video schon bekommen/uebersprungen hat (0095). */
@@ -73,6 +76,27 @@ export const zahlen = (k: Kommentar): Kommentar => ({ ...k, sekunde: Number(k.se
 function pruefe<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message)
   return r.data
+}
+
+/** War das Video schon fertig (Final in "3 Zum Posten", Projekt im Archiv), braucht der
+ *  Schnitt-Chat den Projektordner zurueck in "2 In Arbeit" (0102, Wuensche aus dem Kunden-Portal).
+ *  Der neue Pfad steht im CRM, BEVOR der Ordner umzieht: sonst legt der Mac-Dienst eine Dublette an. */
+async function holeAusArchiv(v: SVideo): Promise<void> {
+  if (!v.archiv_pfad || !v.dropbox_pfad || braucheFinal(v.dropbox_pfad)) return
+  const alt = { dropbox_pfad: v.dropbox_pfad, archiv_pfad: v.archiv_pfad }
+  const name = (alt.dropbox_pfad.split('/').pop() ?? '').replace(/\.[a-z0-9]{2,4}$/i, '').trim()
+  if (!name) throw new Error('Projektordner nicht gefunden – im CRM fehlt der Name der fertigen Datei.')
+  const ziel = IN_ARBEIT + name
+  pruefe(await supabase.from('videos').update({ dropbox_pfad: ziel, archiv_pfad: null }).eq('id', v.id))
+  try {
+    const neu = await dropbox.umbenennen(alt.archiv_pfad, ziel)
+    if (neu && neu !== ziel) pruefe(await supabase.from('videos').update({ dropbox_pfad: neu }).eq('id', v.id))
+    // Altes Final weg aus "3 Zum Posten", damit niemand die alte Fassung postet. Klappt das nicht, ist es kein Beinbruch.
+    if (alt.dropbox_pfad.includes('/3 Zum Posten/')) await dropbox.umbenennen(alt.dropbox_pfad, `${neu || ziel}/Alte Fassung.mp4`).catch(() => {})
+  } catch (e) {
+    await supabase.from('videos').update(alt).eq('id', v.id)
+    throw new Error('Der Projektordner ließ sich nicht aus dem Archiv holen: ' + (e as Error).message)
+  }
 }
 
 export const supabaseDaten: SchnittDaten = {
@@ -117,7 +141,11 @@ export const supabaseDaten: SchnittDaten = {
     pruefe(await supabase.from('video_kommentare').delete().eq('id', k.id))
     if (k.audio_pfad) await supabase.storage.from('schnitt-sprache').remove([k.audio_pfad])
   },
+  async tonLink(pfad) {
+    return (pruefe(await supabase.storage.from('schnitt-sprache').createSignedUrl(pfad, 3600)) as { signedUrl: string }).signedUrl
+  },
   async abschicken(v, zettel, kommentarIds, vorgabeIds = []) {
+    await holeAusArchiv(v)
     const a = pruefe(await supabase.from('video_aenderungen').insert({
       video_id: v.id, client_id: v.client_id, art: 'aenderung', status: 'uebergeben',
       ziel: 'schnitt-chat', chat_status: 'wartet', wunsch: zettel,

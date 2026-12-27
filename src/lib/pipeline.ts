@@ -15,7 +15,9 @@ import { supabase } from './supabase'
 import { heute, datumPlus, alsDatum } from './datum'
 import { rangVon } from './kundenart'
 
-export type Phase = 'idee' | 'skript' | 'gedreht' | 'schnitt' | 'pruefen' | 'bereit' | 'geplant' | 'gepostet'
+// Die Stufen-Regel selbst steht in lib/phase.ts (auch vom Kunden-Portal benutzt)
+import { hatSkript, phaseVon, type AuftragStand, type Phase } from './phase'
+export { hatSkript, phaseVon, type AuftragStand, type Phase }
 
 export const PHASEN: { key: Phase; name: string; satz: string; farbe: string }[] = [
   { key: 'idee', name: 'Idee', satz: 'Steht im Plan, noch kein Skript', farbe: '#8e8e93' },
@@ -75,24 +77,6 @@ export interface PTermin {
   member_ids?: string[] | null
   notes?: string | null
   clients?: { name: string; logo_url?: string | null; brand_color?: string | null } | null
-}
-
-export type AuftragStand = 'offen' | 'laeuft' | null | undefined
-
-export const hatSkript = (v: Pick<PVideo, 'script'>): boolean => (v.script ?? '').trim().length >= 20
-
-/** Wo steht das Video? Die eine Regel fuer alle Seiten. */
-export function phaseVon(v: PVideo, auftrag?: AuftragStand): Phase {
-  if (v.status === 'posted') return 'gepostet'
-  if (auftrag === 'laeuft' || auftrag === 'offen') return 'schnitt'
-  if (v.status === 'planned') return 'geplant'
-  // Pruefen vor Bereit: status 'ready' heisst nur "geschnitten" -- freigegeben ist erst 'fertig' (22.12.2026)
-  if (v.produktion_stufe === 'pruefung' || v.produktion_stufe === 'feinschliff') return 'pruefen'
-  if (v.produktion_stufe === 'fertig' || v.status === 'ready') return 'bereit'
-  if (v.produktion_stufe === 'roh') return 'schnitt'
-  if (v.prep_shot) return 'gedreht'
-  if (hatSkript(v)) return 'skript'
-  return 'idee'
 }
 
 export interface Karte { video: PVideo; phase: Phase; kunde: string; tage: number | null }

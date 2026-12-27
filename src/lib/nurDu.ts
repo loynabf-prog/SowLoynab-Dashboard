@@ -11,6 +11,7 @@
 //
 // Reine Rechenlogik ohne Datenbank; laden: ladeNurDu() ganz unten.
 
+import { portalBereich, type PortalVideo, type Rueckmeldung } from './portalStand'
 import { supabase } from './supabase'
 import { alsDatum, datumPlus, heute } from './datum'
 import { phaseVon, type PVideo } from './pipeline'
@@ -61,6 +62,8 @@ export interface NurDuEingang {
   auftraege: NAuftrag[]
   rechnungen: NRechnung[]
   leads: NLead[]
+  /** Fertige Videos, die der Kunde im Portal noch nicht freigegeben hat (0102) */
+  beimKunden?: Set<string>
   /** So viele neue Leads wurden heute schon kontaktiert */
   leadsNeuHeute?: number
   jobs: NJob[]
@@ -178,14 +181,17 @@ export function nurDu(e: NurDuEingang): NurDu {
 
     const pruefen = vids.filter((v) => phase(v) === 'pruefen').sort((a, b) => (a.vorschau_am ?? '9').localeCompare(b.vorschau_am ?? '9'))
     const bereit = vids.filter((v) => phase(v) === 'bereit' && !gescheitert.has(v.id))
+    const planbar = bereit.filter((v) => !e.beimKunden?.has(v.id))
     const material = vids.filter((v) => ['gedreht', 'schnitt'].includes(phase(v)))
     if (pruefen.length) {
       const seit = pruefen[0].vorschau_am ? Math.floor((e.jetzt - Date.parse(pruefen[0].vorschau_am)) / (24 * STUNDE)) : 0
       setze({ art: 'pruefen', prio: dringend, titel: `${mal(pruefen.length, 'Video', 'Videos')} ansehen`,
         satz: `${lage}${seit >= 2 ? ` · wartet seit ${seit} Tagen` : ''}`, aktion: 'Ansehen', ziel: `/schnitt/${pruefen[0].id}`, videoIds: pruefen.map((v) => v.id) })
+    } else if (bereit.length && !planbar.length) {
+      // Liegt beim Kunden im Portal: fuer uns gibt es hier gerade nichts zu tun
     } else if (bereit.length) {
-      setze({ art: 'einplanen', prio: dringend, titel: `${mal(bereit.length, 'fertiges Video', 'fertige Videos')} einplanen`,
-        satz: `${lage}${k.metricool ? '' : ' · ohne Metricool-Konto'}`, aktion: 'Tage verteilen', ziel: `/client/${k.id}`, videoIds: bereit.map((v) => v.id) })
+      setze({ art: 'einplanen', prio: dringend, titel: `${mal(planbar.length, 'fertiges Video', 'fertige Videos')} einplanen`,
+        satz: `${lage}${k.metricool ? '' : ' · ohne Metricool-Konto'}`, aktion: 'Tage verteilen', ziel: `/client/${k.id}`, videoIds: planbar.map((v) => v.id) })
     } else if (k.ziel > 0 && !material.length && !k.naechster_dreh && (!reicht || reicht < datumPlus(tag, VORLAUF_TAGE))) {
       setze({ art: 'drehen', prio: dringend - 5, titel: 'Drehtag ansetzen', satz: `${lage} · kein Material da${k.gepostet < k.ziel ? ` · ${k.gepostet} von ${k.ziel} gepostet` : ''}`, aktion: 'Drehtag setzen', ziel: '/produktion?drehtage=1', videoIds: [] })
     }
@@ -238,20 +244,25 @@ export function nurDu(e: NurDuEingang): NurDu {
 /** Alles laden und rechnen. */
 export async function ladeNurDu(): Promise<NurDu> {
   const tag = heute()
-  const [pk, cl, vi, up, au, re, le, jo, ek] = await Promise.all([
+  const [pk, cl, vi, up, au, re, le, jo, ek, po, rm] = await Promise.all([
     supabase.from('pilot_kunden').select('client_id, name, logo_url, client_type, ziel, gepostet, pausiert_seit, naechster_drehtag'),
     supabase.from('clients').select('id, name, metricool_brand_id'),
-    supabase.from('videos').select('id, client_id, title, status, produktion_stufe, scheduled_date, scheduled_time, vorschau_am, prep_shot, script, caption').is('deleted_at', null).neq('status', 'posted').limit(1500),
+    supabase.from('videos').select('id, client_id, title, status, produktion_stufe, scheduled_date, scheduled_time, vorschau_am, prep_shot, script, caption, vorschau_version, freigegeben_am').is('deleted_at', null).neq('status', 'posted').limit(1500),
     supabase.from('uploads').select('client_id, video_id, datum, uhrzeit, status, titel').is('deleted_at', null).gte('datum', datumPlus(tag, -30)).limit(1000),
     supabase.from('video_aenderungen').select('id, video_id, client_id, art, status, chat_status, created_at').is('deleted_at', null).in('status', ['offen', 'laeuft', 'uebergeben', 'fehler']),
     supabase.from('invoices').select('id, client_id, recipient, gross, amount, open_amount, due_date').eq('status', 'sent').lt('due_date', tag),
     supabase.from('leads').select('id, name, stage, next_followup, phone, notes').is('deleted_at', null).in('stage', ['new', 'contacted', 'talking', 'offer']),
     supabase.from('system_status').select('job, last_ok, last_error'),
     supabase.from('activities').select('lead_id, created_at').not('lead_id', 'is', null).like('body', `${ERSTKONTAKT}%`).gte('created_at', `${datumPlus(tag, -1)}T00:00:00Z`),
+    supabase.from('kunden_portale').select('client_id').eq('aktiv', true),
+    supabase.from('portal_rueckmeldungen').select('video_id, art, vorschau_version, created_at').order('created_at', { ascending: false }).limit(1000),
   ])
   // Lieber der alte Stand als ein falsches "Alles erledigt"
-  for (const r of [pk, cl, vi, up, au, re, le, jo, ek]) if (r.error) throw r.error
+  for (const r of [pk, cl, vi, up, au, re, le, jo, ek, po, rm]) if (r.error) throw r.error
   const c = new Map(((cl.data ?? []) as { id: string; name: string; metricool_brand_id: string | null }[]).map((x) => [x.id, x]))
+  const mitPortal = new Set(((po.data ?? []) as { client_id: string }[]).map((x) => x.client_id))
+  const beimKunden = new Set(((vi.data ?? []) as (PortalVideo & { client_id: string })[])
+    .filter((v) => mitPortal.has(v.client_id) && portalBereich(v, (rm.data ?? []) as Rueckmeldung[]) !== 'freigegeben').map((v) => v.id))
   const jetzt = new Date()
   const [h, m] = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(jetzt).split(':').map(Number)
   return nurDu({
@@ -263,6 +274,7 @@ export async function ladeNurDu(): Promise<NurDu> {
     videos: (vi.data ?? []) as NVideo[], uploads: (up.data ?? []) as NUpload[], auftraege: (au.data ?? []) as NAuftrag[],
     rechnungen: ((re.data ?? []) as any[]).map((r) => ({ id: r.id, name: c.get(r.client_id)?.name ?? r.recipient ?? 'Rechnung', betrag: Number(r.open_amount ?? r.gross ?? r.amount ?? 0), due_date: r.due_date })),
     leads: (le.data ?? []) as NLead[],
+    beimKunden,
     leadsNeuHeute: new Set(((ek.data ?? []) as { lead_id: string; created_at: string }[]).filter((x) => alsDatum(x.created_at) === tag).map((x) => x.lead_id)).size,
     jobs: (jo.data ?? []) as NJob[],
   })

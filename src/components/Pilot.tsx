@@ -109,7 +109,7 @@ export function PilotListe({ liste, onNeu, ohneKunde, kompakt, leer }: ListeProp
       const r = await einplanen(e.clientId)
       setLaeuft(null)
       if (r.fehler) { toast('Konnte nicht einplanen: ' + r.fehler); return }
-      if (r.anzahl === 0) { toast('Nichts einzuplanen'); onNeu(); return }
+      if (r.anzahl === 0) { toast(r.warten ? 'Wartet auf die Freigabe des Kunden' : 'Nichts einzuplanen'); onNeu(); return }
       toast(`${r.anzahl} ${r.anzahl === 1 ? 'Video' : 'Videos'} eingeplant · ${r.tage.map(kurzDatum).join(', ')} um ${r.zeit}`)
       setErledigt((x) => [...x, e.key])
       onNeu()
