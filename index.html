@@ -7,21 +7,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 
     <!-- PWA / Web-App -->
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <!-- Kunden-Portal: eigene App. Das Icon muss den Link des Kunden oeffnen, nicht das CRM.
-         iPhone nimmt ohne Manifest die aktuelle Adresse, Android braucht eins mit start_url. -->
-    <script>
-      if (/^\/portal\/[0-9a-f]{48}\/?$/.test(location.pathname)) {
-        var manifest = document.querySelector('link[rel="manifest"]')
-        if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) manifest.remove()
-        else manifest.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({
-          name: 'Meine Videos', short_name: 'Meine Videos', id: location.origin + location.pathname,
-          start_url: location.origin + location.pathname, scope: location.origin + '/portal/', display: 'standalone',
-          background_color: '#ffffff', theme_color: '#ffffff',
-          icons: [192, 512].map(function (g) { return { src: location.origin + '/icons/icon-' + g + '.png', sizes: g + 'x' + g, type: 'image/png' } })
-        }))
-      }
-    </script>
     <meta name="theme-color" content="#f5f5f7" />
     <meta name="color-scheme" content="light only" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -37,6 +22,26 @@
       rel="stylesheet"
     />
     <title>Sow &amp; Loynab — Dashboard</title>
+    <!-- Manifest erst per Skript setzen. Steht der Link fest im HTML, merkt sich das iPhone ihn sofort
+         (auch wenn er gleich danach entfernt wird) und das Icon des Kunden landet beim CRM-Login.
+         Kunden-Portal: iPhone ohne Manifest = aktuelle Adresse, Android braucht eins mit start_url. -->
+    <script>
+      (function () {
+        var setze = function (href) {
+          var l = document.createElement('link'); l.rel = 'manifest'; l.href = href; document.head.appendChild(l)
+        }
+        if (!/^\/portal\/[0-9a-f]{48}\/?$/.test(location.pathname)) return setze('/manifest.webmanifest')
+        document.querySelector('meta[name="apple-mobile-web-app-title"]').content = 'Meine Videos'
+        document.title = 'Meine Videos'
+        if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return
+        setze('data:application/manifest+json,' + encodeURIComponent(JSON.stringify({
+          name: 'Meine Videos', short_name: 'Meine Videos', id: location.origin + location.pathname,
+          start_url: location.origin + location.pathname, scope: location.origin + '/portal/', display: 'standalone',
+          background_color: '#ffffff', theme_color: '#ffffff',
+          icons: [192, 512].map(function (g) { return { src: location.origin + '/icons/icon-' + g + '.png', sizes: g + 'x' + g, type: 'image/png' } })
+        })))
+      })()
+    </script>
 
     <!-- Theme früh setzen (kein Aufblitzen) -->
     <script>
