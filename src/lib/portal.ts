@@ -16,6 +16,8 @@ export interface KundenVideo {
   /** Bis dahin (ISO) kann er freigeben oder aendern lassen; null = kein Termin oder schon beantwortet */
   frist?: string | null
   abspielbar: boolean
+  /** Text des Posts, solange er noch antworten kann; er gibt ihn mit dem Video frei */
+  caption?: string | null
   /** Kunde kann noch freigeben oder aendern lassen */
   aenderbar: boolean
   /** Wo es rausgeht; link nur, wenn es schon gepostet ist */
@@ -92,7 +94,7 @@ export const portalZugang = (token: string): PortalZugang => ({
   laden: () => rufe(token, 'laden'),
   bilder: (ids) => rufe<{ bilder: Record<string, string> }>(token, 'bilder', { ids }).then((r) => r.bilder),
   video: (id) => rufe<{ url: string }>(token, 'video', { id }).then((r) => r.url),
-  freigeben: (v) => rufe(token, 'freigeben', { id: v.id, version: v.version ?? 0 }),
+  freigeben: (v) => rufe(token, 'freigeben', { id: v.id, version: v.version ?? 0, caption: v.caption ?? '' }),
   aendern: (v, text, ton) => rufe(token, 'aendern', { id: v.id, version: v.version ?? 0, text, endung: ton?.endung }, ton?.blob),
   async hochladen(datei, fortschritt, stopp) {
     type Start = { id: string; url: string | null; stueck: number | null }

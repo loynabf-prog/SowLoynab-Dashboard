@@ -6,7 +6,7 @@ import { fristMs } from '../lib/portalStand'
 const v = (id: string, titel: string, bereich: KundenVideo['bereich'], x: Partial<KundenVideo> = {}): KundenVideo =>
   ({ id, titel, bereich, frist: x.datum && bereich !== 'gepostet' ? new Date(fristMs({ scheduled_date: x.datum, scheduled_time: x.uhrzeit })).toISOString() : null, version: 1, dauer: 42, datum: null, uhrzeit: null, abspielbar: bereich === 'ansehen', aenderbar: bereich === 'ansehen', plattformen: [{ name: 'tiktok', link: null }, { name: 'instagram', link: null }], ...x })
 let videos = [
-  ...['Lahmacun aus dem Steinofen', 'Mittagsangebot', 'Ein Tag in der Küche', 'Der längste Döner der Stadt'].map((t, i) => v(`a${i}`, t, 'ansehen', { dauer: 31 + i * 7, ...(i < 2 ? { datum: datumPlus(heute(), 2 + 3 * i), uhrzeit: '18:00:00' } : {}) })),
+  ...['Lahmacun aus dem Steinofen', 'Mittagsangebot', 'Ein Tag in der Küche', 'Der längste Döner der Stadt'].map((t, i) => v(`a${i}`, t, 'ansehen', { dauer: 31 + i * 7, caption: 'Mit wem feierst du Silvester? Schick der Person das hier vorher.\n\nKommt gut rein. Euer Team 🤍\n\n📍 Imbiss Test, Musterstr. 1, 48153 Münster\n\n#münster #silvester #imbiss #wahregeschichte #münsterwestfalen', ...(i < 2 ? { datum: datumPlus(heute(), 2 + 3 * i), uhrzeit: '18:00:00' } : {}) })),
   v('b1', 'Neue Karte im Winter', 'bearbeitung'),
   v('c1', 'Baklava', 'eingeplant', { datum: datumPlus(heute(), 2), uhrzeit: '18:00:00' }), v('c2', 'Ayran-Test', 'eingeplant', { datum: datumPlus(heute(), 5), uhrzeit: '17:30:00' }),
   v('d1', 'Kundenstimmen', 'freigegeben'), v('e1', 'Eröffnung', 'gepostet', { datum: datumPlus(heute(), -3), plattformen: [{ name: 'tiktok', link: 'https://www.tiktok.com/' }, { name: 'instagram', link: 'https://www.instagram.com/' }] }),

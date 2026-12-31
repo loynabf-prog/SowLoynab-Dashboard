@@ -28,6 +28,11 @@ describe('mitHashtags', () => {
     expect(mitHashtags('  Lecker!  \n', '  #food  ')).toBe('Lecker!\n#food')
   })
 
+  it('laesst hoechstens fuenf Hashtags stehen, die festen gehen vor', () => {
+    expect(mitHashtags('Text\n\n#a #b #c #d #e #f', '#münster #x')).toBe('Text\n\n#a #b #c\n#münster #x')
+    expect(mitHashtags('Text\n#a #b #c #d #e #f')).toBe('Text\n#a #b #c #d #e')
+  })
+
   it('gibt nichts aus, wenn alle festen schon drinstehen', () => {
     expect(mitHashtags('Text #a #b', '#a #b')).toBe('Text #a #b')
   })

@@ -262,17 +262,29 @@ function Kino({ api, liste, start, bilder, onZu }: { api: PortalZugang; liste: K
           <time>{zeit(Math.max(0, dauer - t))}</time>
         </div>
         {fehler && <p className="kp-warnung" role="alert">{fehler} <button onClick={() => setVersuch((x) => x + 1)}>Neu laden</button></p>}
+        {antwortbar && !antwort && v.caption && <PostText key={v.id} text={v.caption} />}
         {antwortbar && !antwort && (
           <div className="kp-antworten">
             <button className="aendern" disabled={busy} onClick={() => { film.current?.pause(); setWunsch(true) }}><Mic size={20} />Ändern</button>
             <button className="frei" disabled={busy} onClick={freigeben}>{busy ? <Loader2 className="kp-dreht" size={20} /> : <Check size={20} />}Freigeben</button>
-            <p>Nach dem Freigeben planen wir das Video fest ein.</p>
+            <p>{v.caption ? 'Du gibst Video und Text zusammen frei.' : 'Nach dem Freigeben planen wir das Video fest ein.'}</p>
           </div>
         )}
       </div>
 
       {wunsch && <Wunsch onZu={() => setWunsch(false)} onSenden={async (text, ton) => { await api.aendern(v, text, ton); setWunsch(false); gemerkt('aendern') }} />}
     </div>
+  )
+}
+
+/** Der Text, der unter dem Post steht. Zugeklappt zwei Zeilen, damit das Video gross bleibt. */
+function PostText({ text }: { text: string }) {
+  const [auf, setAuf] = useState(false)
+  return (
+    <button className={`kp-posttext ${auf ? 'auf' : ''}`} onClick={() => setAuf(!auf)} aria-expanded={auf}>
+      <span><strong>Text unter dem Video</strong><em>{auf ? 'Weniger' : 'Ganz lesen'}</em></span>
+      <span className="kp-posttext-inhalt">{text}</span>
+    </button>
   )
 }
 
@@ -339,7 +351,7 @@ function Wunsch({ onZu, onSenden }: { onZu: () => void; onSenden: (text: string,
         ) : !schreiben || laeuft ? (
           <div className="kp-mikro">
             <button className={laeuft ? 'an' : ''} onClick={laeuft ? stopp : los} disabled={startet} aria-label={laeuft ? 'Aufnahme beenden' : 'Einsprechen'}>{laeuft ? <Square size={30} fill="currentColor" /> : <Mic size={38} />}</button>
-            <p aria-live="polite">{laeuft ? <><strong>{zeit(sek)}</strong> Tippe, wenn du fertig bist</> : 'Tippen und einfach sagen, was dir auffällt'}</p>
+            <p aria-live="polite">{laeuft ? <><strong>{zeit(sek)}</strong> Tippe, wenn du fertig bist</> : 'Tippen und einfach sagen, was am Video oder am Text anders sein soll'}</p>
           </div>
         ) : null}
         {schreiben && !laeuft && <textarea rows={4} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} placeholder="z. B. Die Musik ist zu laut" aria-label="Dein Wunsch" />}

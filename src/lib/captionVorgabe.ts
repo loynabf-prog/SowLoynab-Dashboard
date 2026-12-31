@@ -26,22 +26,28 @@ export async function saveCaptionVorgabe(caption: CaptionVorgabe): Promise<void>
   await supabase.from('app_settings').update({ data: next, updated_at: new Date().toISOString() }).eq('id', 1)
 }
 
+/** Mehr geht nicht auf beiden Plattformen (Fassie, 31.12.2026). */
+export const HASHTAGS_MAX = 5
+const HASHTAG = /#[\p{L}\p{N}_]+/gu
+
 /**
- * Feste Hashtags ans Ende haengen -- aber keinen doppelt.
- *
- * Die KI streut selbst schon Hashtags ein; stuende #muenster dann zweimal
- * drunter, sieht das nach Maschine aus.
+ * Feste Hashtags ans Ende haengen -- keinen doppelt und zusammen hoechstens fuenf.
+ * Die festen gehen vor; was die KI darueber hinaus einstreut, faellt weg.
  */
 export function mitHashtags(caption: string, hashtags?: string): string {
-  const feste = (hashtags ?? '').trim()
-  if (!feste) return caption.trim()
+  const eigene = caption.match(HASHTAG) ?? []
+  const klein = (l: string[]) => new Set(l.map((h) => h.toLowerCase()))
+  const feste = [...new Map((hashtags?.match(HASHTAG) ?? []).map((h) => [h.toLowerCase(), h])).values()].slice(0, HASHTAGS_MAX)
+  const bleibt = klein(feste)
+  for (const h of eigene) if (bleibt.size < HASHTAGS_MAX) bleibt.add(h.toLowerCase())
 
-  const vorhanden = new Set(
-    (caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((h) => h.toLowerCase()),
-  )
-  const neue = (feste.match(/#[\p{L}\p{N}_]+/gu) ?? [])
-    .filter((h) => !vorhanden.has(h.toLowerCase()))
-
-  if (neue.length === 0) return caption.trim()
-  return `${caption.trim()}\n${neue.join(' ')}`
+  const gesehen = new Set<string>()
+  const text = caption.replace(/[ \t]*#[\p{L}\p{N}_]+/gu, (m) => {
+    const h = m.trim().toLowerCase()
+    if (!bleibt.has(h) || gesehen.has(h)) return ''
+    gesehen.add(h)
+    return m
+  }).replace(/^[ \t]+(?=#)/gm, '').trim()
+  const neue = feste.filter((h) => !gesehen.has(h.toLowerCase()))
+  return neue.length ? `${text}\n${neue.join(' ')}`.trim() : text
 }
