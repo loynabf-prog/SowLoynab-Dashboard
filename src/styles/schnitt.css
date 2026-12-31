@@ -6,7 +6,9 @@
 .sl-filter.an { background: var(--glut); color: #fff; border-color: var(--glut); }
 .sl-leer { background: var(--bg-card); border-radius: 16px; padding: 22px; text-align: center; color: var(--text-dim); }
 .sl-gruppe { margin-bottom: 16px; }
-.sl-gruppe-kopf { display: flex; align-items: center; gap: 10px; margin: 0 4px 8px; }
+.sl-gruppe-kopf { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0 0 4px; padding: 4px; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sl-kunde-klapp { flex: none; color: var(--text-dim); transform: rotate(-90deg); transition: transform .15s; }
+.sl-kunde-klapp.auf { transform: none; }
 .sl-gruppe-kopf h2 { font-size: 16px; margin: 0; flex: 1; }
 .sl-gruppe-kopf > span { font-size: 13px; color: var(--text-dim); font-weight: 600; }
 .sl-logo { width: 30px !important; height: 30px !important; border-radius: 9px !important; flex: none; }

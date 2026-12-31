@@ -6,6 +6,7 @@ import { seitenDemo } from './seitenDemo'
 import Fernseher, { type TvDemo } from '../pages/Fernseher'
 import Produktion from '../pages/Produktion'
 import SchnittRaum from '../pages/SchnittRaum'
+import SchnittListe, { type V as SchnittV } from '../pages/SchnittListe'
 import Overview from '../pages/Overview'
 import { nurDu, type NVideo } from '../lib/nurDu'
 import KundenPortal from '../pages/KundenPortal'
@@ -77,6 +78,15 @@ const demo: TvDemo = {
 }
 
 const schnittDemo = baueSchnittDemo()
+const vorMin = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+const schnittListe = {
+  videos: videos.filter((v) => v.status !== 'posted').map((v, i) => ({
+    id: v.id, title: v.title, client_id: v.client_id, status: v.status, produktion_stufe: v.produktion_stufe ?? null, scheduled_date: v.scheduled_date, prep_shot: v.prep_shot ?? null,
+    dropbox_pfad: null, schnitt_in_arbeit: null, vorschau_version: v.produktion_stufe === 'pruefung' ? 1 : null, vorschau_pfad: null, vorschau_datei: null, vorschau_am: null,
+    updated_at: vorMin(v.produktion_stufe ? 60 + i * 97 : 5), clients: { name: v.clients!.name, logo_url: null, active: true, pausiert_seit: null, deleted_at: null },
+  })) as SchnittV[],
+  aktiv: new Map([[videos.filter((v) => v.produktion_stufe === 'pruefung')[7].id, vorMin(2)]]),
+}
 
 // Startseite: erfundene Lage, die jede Kartenart einmal zeigt
 const nv = (id: string, k: number, x: Partial<NVideo>): NVideo => ({ id, client_id: K[k].id, title: id, status: 'todo', produktion_stufe: null, scheduled_date: null, scheduled_time: null, ...x })
@@ -106,6 +116,7 @@ export default function Vorschau() {
   if (seite) return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}>{seite}</div></div>
   if (was === 'heute') return <div className="n-inhalt" style={{ padding: 16, margin: 0, maxWidth: 'none', background: 'var(--bg)', minHeight: '100vh' }}><div className="page" style={{ margin: '0 auto' }}><Overview demo={heuteDemo} /></div></div>
   if (was === 'schnitt') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittRaum daten={schnittDemo} demoId="demo" /></div>
+  if (was === 'schnittliste') return <div style={{ padding: 12, background: 'var(--bg)', minHeight: '100vh' }}><SchnittListe demo={schnittListe} /></div>
   if (was === 'portal') return <KundenPortal zugang={portalDemo} />
   if (was === 'tv') return <Fernseher demo={demo} />
   if (was === 'kalender') {

@@ -3,6 +3,7 @@
 // Text schreiben, Claude weiss die genaue Sekunde.
 
 import { dropbox, type Eintrag } from './medien'
+import { alsDatum } from './datum'
 
 export interface Kommentar {
   id: string
@@ -284,6 +285,41 @@ export function sammelPlan<V extends SammelVideo>(
     plan.senden.push({ v, vorgaben: gs })
   }
   return plan
+}
+
+// ---------- "Kürzlich geändert" (31.12.2026)
+
+export interface AktivesVideo extends SchnittStand {
+  id: string
+  title: string | null
+  updated_at?: string | null
+  vorschau_am?: string | null
+}
+
+/** Letzte Änderung: Video selbst, neue Vorschau, Korrektur oder Auftrag -- was am neuesten ist (ms). */
+export function zuletztGeaendert(v: AktivesVideo, korrekturen: Map<string, string>): number {
+  return Math.max(0, ...[v.updated_at, v.vorschau_am, korrekturen.get(v.id)].map((x) => (x ? Date.parse(x) || 0 : 0)))
+}
+
+/** "gerade eben", "vor 5 Min.", "vor 3 Std.", "gestern", "vor 4 Tagen", danach das Datum */
+export function wannText(ms: number, jetzt = Date.now()): string {
+  const min = Math.floor((jetzt - ms) / 60_000)
+  if (min < 1) return 'gerade eben'
+  if (min < 60) return `vor ${min} Min.`
+  const tage = Math.round((Date.parse(alsDatum(jetzt)) - Date.parse(alsDatum(ms))) / 86400_000)
+  if (tage === 0) return `vor ${Math.floor(min / 60)} Std.`
+  if (tage === 1) return 'gestern'
+  if (tage < 7) return `vor ${tage} Tagen`
+  return `am ${alsDatum(ms).split('-').reverse().slice(0, 2).join('.')}.`
+}
+
+/**
+ * Neueste Änderung zuerst. Videos ganz ohne Schnitt und ohne Korrektur stehen dahinter: sie werden
+ * oft in Sammel-Eintragungen angefasst und würden sonst das zuletzt bearbeitete Video verdrängen.
+ */
+export function nachAenderung<V extends AktivesVideo>(liste: V[], korrekturen: Map<string, string>): V[] {
+  const ruht = (v: V) => Number(schnittLage(v) === 'offen' && !korrekturen.has(v.id))
+  return [...liste].sort((a, b) => ruht(a) - ruht(b) || zuletztGeaendert(b, korrekturen) - zuletztGeaendert(a, korrekturen) || (a.title ?? '').localeCompare(b.title ?? '', 'de'))
 }
 
 // ---------- Flow (20.12.2026): nach Abschicken/Freigeben direkt zum naechsten Video

@@ -6,6 +6,7 @@
 // da / Korrektur laeuft / freigegeben -- gemeldet vom Mac-Dienst (NOTIZEN.md + Vorschau).
 // 08.12.2026: "Vorgaben an alle schicken" pro Kunde -- gemerkte Serien-Vorgaben mit einem
 // Tipp an alle Videos mit Vorschau (wie "Korrektur abschicken", mit dem eigenen Login).
+// 31.12.2026: Ansicht "Kürzlich geändert" und Kunden zum Zuklappen (merkt sich das Geraet).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -13,11 +14,11 @@ import { ChevronDown, ChevronRight, Layers, MessageSquareText } from 'lucide-rea
 import LogoFrame from '../components/LogoFrame'
 import { supabase } from '../lib/supabase'
 import { heute as heuteIso } from '../lib/datum'
-import { deadlineLage, aktionVon, deadlineText, korrekturText, nachAktion, sammelPlan, schnittLage, schnittLageText, titelOhneAktion, vorgabenText, type Vorgabe } from '../lib/schnitt'
+import { deadlineLage, aktionVon, deadlineText, korrekturText, nachAktion, nachAenderung, sammelPlan, zuletztGeaendert, schnittLage, schnittLageText, titelOhneAktion, vorgabenText, wannText, type Vorgabe } from '../lib/schnitt'
 import { supabaseDaten, VORGABE_FELDER, type SVideo } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
 
-interface V {
+export interface V {
   id: string
   title: string | null
   client_id: string
@@ -30,20 +31,28 @@ interface V {
   vorschau_version: number | null
   vorschau_pfad: string | null
   vorschau_datei: string | null
+  vorschau_am: string | null
+  updated_at: string | null
   clients: { name: string; logo_url: string | null; active: boolean | null; pausiert_seit: string | null; deleted_at: string | null } | null
 }
 
-type Ansicht = 'kunden' | 'deadline'
+type Ansicht = 'kunden' | 'deadline' | 'neu'
 
-const FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, prep_shot, dropbox_pfad, schnitt_in_arbeit, vorschau_version, vorschau_pfad, vorschau_datei, clients(name, logo_url, active, pausiert_seit, deleted_at)'
+const FELDER = 'id, title, client_id, status, produktion_stufe, scheduled_date, prep_shot, dropbox_pfad, schnitt_in_arbeit, vorschau_version, vorschau_pfad, vorschau_datei, vorschau_am, updated_at, clients(name, logo_url, active, pausiert_seit, deleted_at)'
 const GEPOSTET_TAGE = 60
+const gemerkt = (key: string): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]) } catch { return new Set() } }
+const umgeschaltet = (x: Set<string>, k: string) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n }
 
-export default function SchnittListe() {
+/** demo: Beispieldaten fuer /vorschau/schnittliste (nur beim Entwickeln) */
+export default function SchnittListe({ demo }: { demo?: { videos: V[]; aktiv: Map<string, string> } }) {
   const navigate = useNavigate()
   const [videos, setVideos] = useState<V[]>([])
   // zuletzt gepostete Videos -- nur fuer den Fortschritt je Aktion
   const [gepostet, setGepostet] = useState<V[]>([])
-  const [zu, setZu] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('schnitt-aktionen-zu') ?? '[]') as string[]) } catch { return new Set() } })
+  const [zu, setZu] = useState<Set<string>>(() => gemerkt('schnitt-aktionen-zu'))
+  const [kundenZu, setKundenZu] = useState<Set<string>>(() => gemerkt('schnitt-kunden-zu'))
+  // letzte Korrektur / letzter Auftrag je Video -- fuer "Kürzlich geändert"
+  const [aktiv, setAktiv] = useState<Map<string, string>>(new Map())
   const [offen, setOffen] = useState<Map<string, number>>(new Map())
   const [ansicht, setAnsicht] = useState<Ansicht>(() => (localStorage.getItem('schnitt-ansicht') as Ansicht) || 'kunden')
   const [nurFreigabe, setNurFreigabe] = useState(false)
@@ -58,14 +67,24 @@ export default function SchnittListe() {
   const tag = heuteIso()
 
   const laden = useCallback(async () => {
-    const [{ data: vs }, { data: ks }, { data: ps }] = await Promise.all([
+    if (demo) { setVideos(demo.videos); setAktiv(demo.aktiv); setLaedt(false); return }
+    const [{ data: vs }, { data: ks }, { data: ps }, { data: lk }, { data: la }] = await Promise.all([
       supabase.from('videos')
         .select(FELDER)
         .is('deleted_at', null).neq('status', 'posted'),
       supabase.from('video_kommentare').select('video_id').eq('erledigt', false).is('aenderung_id', null),
       supabase.from('videos').select(FELDER).is('deleted_at', null).eq('status', 'posted')
         .gte('posted_at', new Date(Date.now() - GEPOSTET_TAGE * 86_400_000).toISOString()),
+      supabase.from('video_kommentare').select('video_id, created_at').order('created_at', { ascending: false }).limit(500),
+      supabase.from('video_aenderungen').select('video_id, updated_at').is('deleted_at', null).order('updated_at', { ascending: false }).limit(500),
     ])
+    if (lk && la) {
+      const am = new Map<string, string>()
+      for (const [id, wann] of [...lk.map((k) => [k.video_id, k.created_at]), ...la.map((a) => [a.video_id, a.updated_at])] as [string | null, string | null][]) {
+        if (id && wann && Date.parse(wann) > Date.parse(am.get(id) ?? '1970-01-01')) am.set(id, wann)
+      }
+      setAktiv(am)
+    }
     // Abfrage fehlgeschlagen (ps = null): alten Stand behalten, sonst stimmt der Fortschritt still nicht
     if (ps) setGepostet((ps as unknown as V[]).filter((v) => aktionVon(v.title)))
     // Pausierte Kunden: nur ausblenden, solange am Video noch nichts geschnitten wird --
@@ -90,12 +109,13 @@ export default function SchnittListe() {
     for (const k of (ks ?? []) as { video_id: string }[]) m.set(k.video_id, (m.get(k.video_id) ?? 0) + 1)
     setOffen(m)
     setLaedt(false)
-  }, [])
+  }, [demo])
 
   // Live: Aenderungen an Videos/Korrekturen -> gebuendelt neu laden (max. 1x pro Sekunde)
   const timer = useRef<number | null>(null)
   useEffect(() => {
     laden()
+    if (demo) return
     const bald = () => { if (timer.current) return; timer.current = window.setTimeout(() => { timer.current = null; laden() }, 800) }
     const ch = supabase.channel(`schnitt-liste-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'videos' }, bald)
@@ -105,7 +125,7 @@ export default function SchnittListe() {
     const sichtbar = () => { if (document.visibilityState === 'visible') laden() }
     document.addEventListener('visibilitychange', sichtbar)
     return () => { supabase.removeChannel(ch); clearInterval(iv); document.removeEventListener('visibilitychange', sichtbar); if (timer.current) clearTimeout(timer.current) }
-  }, [laden])
+  }, [laden, demo])
 
   useEffect(() => { try { localStorage.setItem('schnitt-ansicht', ansicht) } catch { /* egal */ } }, [ansicht])
 
@@ -121,7 +141,11 @@ export default function SchnittListe() {
     return [...m.values()].sort((a, b) => (a[0].scheduled_date ?? '9999').localeCompare(b[0].scheduled_date ?? '9999'))
   }, [sortiert])
 
+  const neueste = useMemo(() => nachAenderung(sortiert, aktiv), [sortiert, aktiv])
+
   useEffect(() => { try { localStorage.setItem('schnitt-aktionen-zu', JSON.stringify([...zu])) } catch { /* egal */ } }, [zu])
+
+  useEffect(() => { try { localStorage.setItem('schnitt-kunden-zu', JSON.stringify([...kundenZu])) } catch { /* egal */ } }, [kundenZu])
 
   // Kunde mit mindestens einer Aktion -> Untergruppen; sonst null (Liste wie gehabt)
   const aktionen = (g: V[]) => {
@@ -215,6 +239,7 @@ export default function SchnittListe() {
           <small>
             <span className={`sl-stufe ${l}`}>{(l === 'in_arbeit' || l === 'korrektur') && <span className="sl-live" />}{v.status === 'posted' ? 'Gepostet' : l === 'offen' && v.prep_shot ? 'Gedreht · noch kein Schnitt' : schnittLageText(v)}</span>
             {mitKunde && <> · {v.clients?.name}</>}
+            {ansicht === 'neu' && zuletztGeaendert(v, aktiv) > 0 && <> · {wannText(zuletztGeaendert(v, aktiv))}</>}
           </small>
         </span>
         {n > 0 && <span className="sl-anm" title={`${n} Korrekturen noch nicht abgeschickt`}><MessageSquareText size={14} />{n}</span>}
@@ -228,8 +253,9 @@ export default function SchnittListe() {
     <div className="sl">
       <div className="sl-kopf">
         <div className="seg">
-          <button className={`seg-btn ${ansicht === 'kunden' ? 'on' : ''}`} onClick={() => setAnsicht('kunden')}>Nach Kunden</button>
-          <button className={`seg-btn ${ansicht === 'deadline' ? 'on' : ''}`} onClick={() => setAnsicht('deadline')}>Nach Deadline</button>
+          <button className={`seg-btn ${ansicht === 'kunden' ? 'on' : ''}`} onClick={() => setAnsicht('kunden')}>Kunden</button>
+          <button className={`seg-btn ${ansicht === 'deadline' ? 'on' : ''}`} onClick={() => setAnsicht('deadline')}>Deadline</button>
+          <button className={`seg-btn ${ansicht === 'neu' ? 'on' : ''}`} onClick={() => setAnsicht('neu')}>Kürzlich geändert</button>
         </div>
         <button className={`sl-filter ${nurFreigabe ? 'an' : ''}`} onClick={() => setNurFreigabe((x) => !x)}>
           Vorschau da{freigabeAnzahl ? ` · ${freigabeAnzahl}` : ''}
@@ -241,11 +267,12 @@ export default function SchnittListe() {
       {ansicht === 'kunden' ? (
         gruppen.map((g) => (
           <section key={g[0].client_id} className="sl-gruppe">
-            <div className="sl-gruppe-kopf">
+            <button className="sl-gruppe-kopf" aria-expanded={!kundenZu.has(g[0].client_id)} onClick={() => setKundenZu((x) => umgeschaltet(x, g[0].client_id))}>
               <LogoFrame name={g[0].clients?.name ?? ''} logoUrl={g[0].clients?.logo_url ?? null} className="sl-logo" />
               <h2>{g[0].clients?.name}</h2>
               <span>{g.length}</span>
-            </div>
+              <ChevronDown size={18} className={`sl-kunde-klapp ${kundenZu.has(g[0].client_id) ? '' : 'auf'}`} />
+            </button>
             {(() => { const z = zaehle(g); return (z.in_arbeit + z.vorschau + z.korrektur) > 0 && (
               <div className="sl-zaehler">
                 {z.in_arbeit > 0 && <span><b>{z.in_arbeit}</b> im Schnitt</span>}
@@ -253,6 +280,7 @@ export default function SchnittListe() {
                 {z.korrektur > 0 && <span>· <b>{z.korrektur}</b> in Korrektur</span>}
               </div>
             ) })()}
+            {!kundenZu.has(g[0].client_id) && <>
             {(() => { const p = planFuer(g); const n = p.senden.length; return n > 0 && auswahl?.client !== g[0].client_id && (
               <button className="sl-sammel" onClick={() => { setSammel(null); setAuswahl({ client: g[0].client_id, an: new Set(p.senden.map((s) => s.v.id)) }) }}>
                 <Layers size={15} />Gemerkte Vorgaben an {n} Video{n === 1 ? '' : 's'} schicken …
@@ -268,7 +296,7 @@ export default function SchnittListe() {
               const stand = [a.vorschau && `${a.vorschau} Vorschau da`, a.laeuft && `${a.laeuft} im Schnitt`, a.offen && `${a.offen} noch ohne Schnitt`].filter(Boolean).join(' · ')
               return (
                 <div key={schluessel} className="sl-aktion">
-                  <button className="sl-aktion-kopf" aria-expanded={offenGeklappt} onClick={() => setZu((x) => { const n = new Set(x); if (n.has(schluessel)) n.delete(schluessel); else n.add(schluessel); return n })}>
+                  <button className="sl-aktion-kopf" aria-expanded={offenGeklappt} onClick={() => setZu((x) => umgeschaltet(x, schluessel))}>
                     <span className="sl-aktion-titel"><strong>{a.name ?? 'Weitere Videos'}</strong><b>{a.fertig} von {a.videos.length} fertig</b></span>
                     <span className="sl-balken"><i style={{ width: `${(a.fertig / a.videos.length) * 100}%` }} /></span>
                     {stand && <small>{stand}</small>}
@@ -278,10 +306,11 @@ export default function SchnittListe() {
                 </div>
               )
             }) ?? <div className="sl-liste">{g.map((v) => <Zeile key={v.id} v={v} mitKunde={false} />)}</div>}
+            </>}
           </section>
         ))
       ) : (
-        <div className="sl-liste">{sortiert.map((v) => <Zeile key={v.id} v={v} mitKunde />)}</div>
+        <div className="sl-liste">{(ansicht === 'neu' ? neueste : sortiert).map((v) => <Zeile key={v.id} v={v} mitKunde />)}</div>
       )}
     </div>
   )
