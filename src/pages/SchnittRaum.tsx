@@ -681,9 +681,10 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
       const lage = abspielLage(stellen)
       if (lage === 'unklar') return
       clearInterval(iv)
-      // Laeuft mit Ton: fruehere Fehler sind erledigt, der naechste Netzfehler bekommt wieder erst einen frischen Link
-      if (lage === 'laeuft') versuche.current = 0
-      else ohneTon(el)
+      if (lage === 'haengt') { ohneTon(el); return }
+      // Laeuft mit Ton: fruehere Fehler sind erledigt, der naechste Netzfehler bekommt wieder erst einen frischen Link.
+      // Nicht direkt nach dem Neuladen, sonst laedt eine kaputte Stelle in der Datei endlos neu.
+      if (Date.now() - linkZeit.current > 60_000) versuche.current = 0
     }, WACHE_MS)
     waechter.current = iv
   }
