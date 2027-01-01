@@ -21,7 +21,7 @@ import { dropbox, type Eintrag } from '../lib/medien'
 import { heute as heuteIso } from '../lib/datum'
 import { useIdentity } from '../context/IdentityContext'
 import { aufnahmeMoeglich, diktatMoeglich, istIOS, starteAufnahme, starteDiktat, standbild, type Aufnahme, type Diktat } from '../lib/aufnahme'
-import { zeit, korrekturInhalt, naechstesVideo, SICHERE_ZONEN, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type FlowVideo, type Vorgabe } from '../lib/schnitt'
+import { abspielLage, WACHE_MS, zeit, korrekturInhalt, naechstesVideo, SICHERE_ZONEN, korrekturText, vorschauDateien, deadlineText, deadlineLage, schnittLageText, braucheFinal, serieVon, vorgabePasst, offeneVorgaben, vorgabeKurz, vorgabenText, type Kommentar, type FlowVideo, type Vorgabe } from '../lib/schnitt'
 import { ungeprueft, postMs } from '../lib/portalStand'
 import { supabaseDaten, type SchnittDaten, type SVideo as Video, type SAuftrag as Auftrag } from '../lib/schnittDaten'
 import '../styles/schnitt.css'
@@ -494,6 +494,7 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
   const linkZeit = useRef(0)
   const quelleLaedt = useRef(false)
   const versuche = useRef(0)
+  const waechter = useRef<number | null>(null)
   const fortsetzen = useRef<number | null>(null)
   const wollteSpielen = useRef(false)
 
@@ -669,20 +670,28 @@ function SchnittRaum({ daten = supabaseDaten, demoId }: { daten?: SchnittDaten; 
   }
 
   /** Waechter: Safari meldet eine haengende Ton-Ausgabe nicht als Fehler, das Bild bleibt einfach stehen.
-   *  Laeuft die Zeit nach dem Play nicht los, obwohl genug geladen ist -> ohne Ton weiter. */
-  function wache(el: HTMLVideoElement, start: number, runde = 0) {
-    setTimeout(() => {
-      if (ref.current !== el || el.paused || el.muted || !wollteSpielen.current) return
-      if (el.currentTime > start + 0.1) return
-      if (el.readyState < 3) { if (runde < 8) wache(el, start, runde + 1); return } // Netz langsam: weiter warten
-      ohneTon(el)
-    }, 2500)
+   *  Steht es nach dem Play wirklich, obwohl genug geladen ist -> ohne Ton weiter (Regel: abspielLage). */
+  function wache(el: HTMLVideoElement) {
+    if (waechter.current) clearInterval(waechter.current)
+    const stellen: number[] = []
+    const iv = window.setInterval(() => {
+      if (ref.current !== el || el.paused || el.muted || !wollteSpielen.current) { clearInterval(iv); return }
+      if (el.readyState < 3 || el.seeking) { stellen.length = 0; return } // Netz langsam / springt gerade: weiter warten
+      stellen.push(el.currentTime)
+      const lage = abspielLage(stellen)
+      if (lage === 'unklar') return
+      clearInterval(iv)
+      // Laeuft mit Ton: fruehere Fehler sind erledigt, der naechste Netzfehler bekommt wieder erst einen frischen Link
+      if (lage === 'laeuft') versuche.current = 0
+      else ohneTon(el)
+    }, WACHE_MS)
+    waechter.current = iv
   }
 
   const spiele = (el: HTMLVideoElement) => {
     wollteSpielen.current = true
     setSpielFehler('')
-    if (!el.muted) wache(el, el.currentTime)
+    if (!el.muted) wache(el)
     el.play().catch((e: Error) => {
       if (e.name === 'AbortError') return
       if (e.name === 'NotAllowedError') { setHinweis('Zum Abspielen nochmal auf Play tippen.'); return }

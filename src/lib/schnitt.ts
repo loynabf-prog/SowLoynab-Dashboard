@@ -322,6 +322,24 @@ export function nachAenderung<V extends AktivesVideo>(liste: V[], korrekturen: M
   return [...liste].sort((a, b) => ruht(a) - ruht(b) || zuletztGeaendert(b, korrekturen) - zuletztGeaendert(a, korrekturen) || (a.title ?? '').localeCompare(b.title ?? '', 'de'))
 }
 
+// ---------- Waechter fuers Abspielen (01.01.2027)
+
+/** Abstand der Messungen und wie viele gleiche hintereinander "haengt" bedeuten (5 x 500 ms = 2,5 s). */
+export const WACHE_MS = 500
+const WACHE_GLEICH = 5
+
+/**
+ * Laeuft das Video nach dem Play wirklich? Bewertet nur gemessene Stellen untereinander, nie gegen die
+ * Stelle beim Antippen: beim zweiten Ansehen steht die noch am Ende, das Video beginnt aber wieder bei 0.
+ * Genau dieser Vergleich hat bis 01.01.2027 jedes zweite Ansehen nach 2,5 s stumm geschaltet.
+ */
+export function abspielLage(stellen: number[]): 'laeuft' | 'haengt' | 'unklar' {
+  const n = stellen.length
+  if (n >= 2 && stellen[n - 1] > stellen[n - 2] + 0.02) return 'laeuft'
+  const letzte = stellen.slice(-WACHE_GLEICH)
+  return letzte.length === WACHE_GLEICH && letzte.every((s) => Math.abs(s - letzte[0]) <= 0.02) ? 'haengt' : 'unklar'
+}
+
 // ---------- Flow (20.12.2026): nach Abschicken/Freigeben direkt zum naechsten Video
 
 export interface FlowVideo extends SchnittStand {
